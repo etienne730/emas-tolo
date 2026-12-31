@@ -191,7 +191,7 @@ async function reglages(actuelle) {
     <form id="fk"><label for="ki">ID kDrive</label><input id="ki" inputmode="numeric" required value="${esc(r.kdrive_id)}"><p class="gris petit">Le nombre dans l'adresse de votre kDrive, après « /drive/ ».</p>
     <label for="ku">E-mail du compte Infomaniak</label><input id="ku" type="email" autocomplete="off" required value="${esc(r.kdrive_user)}">
     <label for="kp">Mot de passe d'application</label><input id="kp" type="password" autocomplete="new-password" ${r.kdrive_mdp_enregistre ? 'placeholder="déjà enregistré"' : 'required'}>
-    <label for="kd">Dossier</label><input id="kd" required value="${esc(r.kdrive_dossier)}"><p class="gris petit">Prenez un dossier que vos collègues ne voient pas, puis partagez-le avec la famille dans kDrive.</p>
+    <label for="kd">Dossier</label><input id="kd" required value="${esc(r.kdrive_dossier)}"><p class="gris petit">Le nom exact d'un dossier qui existe dans kDrive. Choisissez un dossier privé.</p>
     <button class="btn">Enregistrer et tester</button><p class="erreur" role="alert"></p></form>
     <h2>Mot de passe de la famille</h2><form id="fm"><label for="ma">Actuel</label><input id="ma" type="password" autocomplete="current-password" required>
     <label for="mn">Nouveau (10 caractères ou plus)</label><input id="mn" type="password" autocomplete="new-password" minlength="10" required>
