@@ -184,7 +184,7 @@ function api(): mixed {
     q('DELETE FROM sessions WHERE jeton <> ?', [$moi['jeton']]); q('DELETE FROM invitations');
     return (object)[];
   }
-  foreach (['apiRepas', 'apiAgenda', 'apiPush', 'apiMaj', 'apiBudget', 'apiIa', 'apiCourses', 'apiRayons'] as $f) if (($o = $f($c, $moi)) !== false) return $o;
+  foreach (['apiRepas', 'apiAgenda', 'apiPush', 'apiMaj', 'apiBudget', 'apiIa', 'apiCourses', 'apiRayons', 'apiPaniers'] as $f) if (($o = $f($c, $moi)) !== false) return $o;
   throw new Refus(404, 'Page introuvable');
 }
 
@@ -192,7 +192,7 @@ $copieDemandee = false;
 function aCopier(bool $maintenant = true): void { global $copieDemandee; if ($maintenant || time() - (int)param('kdrive_essai') > 600) $copieDemandee = true; }
 try {
   foreach (['pdo_sqlite', 'curl', 'mbstring'] as $x) if (!extension_loaded($x)) throw new Refus(500, "Extension PHP manquante chez l'hébergeur : $x");
-  foreach (['kdrive', 'repas', 'agenda', 'push', 'cle', 'maj', 'budget', 'ia', 'courses', 'rayons'] as $x) require __DIR__ . "/$x.php";
+  foreach (['kdrive', 'repas', 'agenda', 'push', 'cle', 'maj', 'budget', 'ia', 'courses', 'rayons', 'paniers'] as $x) require __DIR__ . "/$x.php";
   $data = dossierDonnees();
   $db = new PDO("sqlite:$data/famille.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_TIMEOUT => 10]);
   $db->exec('PRAGMA foreign_keys = ON');
@@ -256,6 +256,10 @@ try {
   if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 10) transaction(function () use ($db) {
     if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 10) return;
     $db->exec('UPDATE fichiers SET lu = 0 WHERE ticket_id IS NOT NULL AND ticket_id NOT IN (SELECT COALESCE(a.ticket_id, f.ticket_id) FROM articles a LEFT JOIN fichiers f ON f.id = a.fichier_id WHERE COALESCE(a.ticket_id, f.ticket_id) IS NOT NULL); PRAGMA user_version = 10');
+  });
+  if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 11) transaction(function () use ($db) {
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 11) return;
+    $db->exec('CREATE TABLE paniers (personne_id INTEGER PRIMARY KEY REFERENCES personnes(id) ON DELETE CASCADE, fait INTEGER NOT NULL DEFAULT 0); PRAGMA user_version = 11');
   });
   $o = api();
   if ($o !== null) repondre($o);

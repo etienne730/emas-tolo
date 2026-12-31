@@ -56,12 +56,11 @@ function pousser(array $abonnes, array $message, bool $urgent = false): int {
 $aPousser = [];
 // Prévient les autres, après la réponse
 function prevenir(string $genre, array $moi, string $titre, string $corps, string $page, string $sujet): void {
-  global $aPousser; $aPousser[] = [$genre, $moi['prenom'], ['titre' => $titre, 'corps' => $corps, 'page' => $page, 'sujet' => $sujet]];
+  global $aPousser; $aPousser[] = [$genre, $moi['prenom'], ['titre' => $titre, 'corps' => $corps, 'page' => $page, 'sujet' => $sujet], null];
 }
 function pousserTout(): void {
   global $aPousser;
-  foreach ($aPousser as [$genre, $sauf, $m])
-    pousser(array_filter(q('SELECT a.*, s.prenom FROM abonnements a JOIN sessions s ON s.jeton = a.jeton')->fetchAll(), fn($a) => $a['prenom'] !== $sauf && in_array($genre, explode(',', $a['choix']), true)), $m);
+  foreach ($aPousser as [$genre, $sauf, $m, $vers]) pousser($vers ?? array_filter(q('SELECT a.*, s.prenom FROM abonnements a JOIN sessions s ON s.jeton = a.jeton')->fetchAll(), fn($a) => $a['prenom'] !== $sauf && in_array($genre, explode(',', $a['choix']), true)), $m);
 }
 function rappelDuJour(): array {
   $d = date('Y-m-d');

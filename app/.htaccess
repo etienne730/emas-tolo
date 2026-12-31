@@ -1,5 +1,5 @@
 DirectoryIndex index.html
-<FilesMatch "^(\.user\.ini|\.ht|depart\.php|repas\.php|kdrive\.php|agenda\.php|push\.php|maj\.php|cle\.php|budget\.php|ia\.php|meteo\.php|courses\.php|rayons\.php|\.maj-libre|INSTALLATION\.txt)">
+<FilesMatch "^(\.user\.ini|\.ht|depart\.php|repas\.php|kdrive\.php|agenda\.php|push\.php|maj\.php|cle\.php|budget\.php|ia\.php|meteo\.php|courses\.php|rayons\.php|paniers\.php|\.maj-libre|INSTALLATION\.txt)">
   Require all denied
 </FilesMatch>
 <IfModule mod_headers.c>

@@ -205,7 +205,7 @@ async function montrerPush() {
   if (Notification.permission === 'denied') { z.innerHTML = '<p class="gris">Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages du téléphone.</p>'; return; }
   const p = await api('GET', 'push'), sw = await navigator.serviceWorker.getRegistration(), a = sw && await sw.pushManager.getSubscription(), actif = a && p.choix;
   if (!$('#push')) return;
-  const T = { table: '« À table ! » et « J\'ai faim ! »', rappel: 'Rappel des repas du jour', plat: 'Un plat est choisi pour aujourd\'hui ou demain', presence: 'Quelqu\'un change sa présence du jour' };
+  const T = { table: '« À table ! », « J\'ai faim ! » et les paniers', rappel: 'Rappel des repas du jour', plat: 'Un plat est choisi pour aujourd\'hui ou demain', presence: 'Quelqu\'un change sa présence du jour' };
   z.innerHTML = (actif ? Object.entries(T).map(([k, t]) => `<div class="idee"><label><input type="checkbox" data-p="${k}" ${p.choix.includes(k) ? 'checked' : ''}><span>${t}</span></label></div>`).join('') + '<button class="btn clair" type="button" id="poff">Arrêter sur ce téléphone</button>'
     : '<p class="gris">Pour savoir ce qu\'on mange et ne pas oublier de dire si vous êtes là.</p><button class="btn" type="button" id="pon">Activer sur ce téléphone</button>') + `<p class="erreur" role="alert"></p>
     <details><summary>Heure du rappel des repas</summary><p class="petit gris">À régler une seule fois pour toute la famille, dans le planificateur de tâches d'Infomaniak. Appeler cette adresse chaque jour, par exemple à 9 h :</p><p class="petit adresse">${esc(new URL(p.rappel, location.href).href)}</p><p class="petit gris">${p.rappel_fait ? 'Dernier rappel : ' + jour(p.rappel_fait) : 'Aucun rappel envoyé pour le moment.'}</p></details>`;
@@ -266,14 +266,14 @@ async function montrerMaj() {
   if ($('#face')) $('#face').onclick = () => agir($('#face'), $('#facee'), async () => { await api('POST', 'maj', { cle: await faceSigner(id) }); fini(); });
 }
 async function reglages(actuelle) {
-  const [r, gens, agendas, faim] = await Promise.all([api('GET', 'reglages'), api('GET', 'personnes'), api('GET', 'agendas'), api('GET', 'faim')]); if (!actuelle()) return;
+  const [r, gens, agendas, faim, pan, P] = await Promise.all([api('GET', 'reglages'), api('GET', 'personnes'), api('GET', 'agendas'), api('GET', 'faim'), api('GET', 'paniers'), import('./paniers.js')]); if (!actuelle()) return;
   const situation = !r.actif ? 'Pas encore relié : les photos sont seulement sur le site.' : r.erreur ? 'Dernière copie échouée : ' + r.erreur : r.en_attente ? `${r.en_attente} ticket(s) en attente de copie.` : 'Tout est copié sur kDrive.';
   $app.innerHTML = `<h1>Réglages</h1><p>Vous êtes connecté sous le nom de ${esc(moi.prenom)}.</p>
     <details class="section" id="s-notif" open><summary>Notifications</summary><div><div id="push"></div>
     </div></details><details class="section" id="s-tel"><summary>Connecter un téléphone</summary><div>${gens.length ? `<form id="fq"><label for="qp">Pour qui ?</label><select id="qp">${gens.map(g => `<option>${esc(g.nom)}</option>`).join('')}</select>
     <button class="btn">Afficher le QR code</button><p class="erreur" role="alert"></p></form><div id="qr" class="qr"></div>` : '<p class="gris">Enregistrez d\'abord les prénoms ci-dessous.</p>'}
     </div></details><details class="section" id="s-gens"><summary>Qui mange à la maison</summary><div>${formulaireGens(gens)}
-    </div></details><details class="section" id="s-faim"><summary>Bouton « J'ai faim ! »</summary><div>${gens.length ? `<label for="fq2">Pour qui ?</label><select id="fq2"><option value="0">Personne</option>${gens.map(g => `<option value="${g.id}" ${g.id === faim.id ? 'selected' : ''}>${esc(g.nom)}</option>`).join('')}</select><p class="petit" id="fdit" role="status"></p><p class="erreur" role="alert"></p><p class="gris petit">Le bouton apparaît seulement sur la page d'accueil de cette personne. Elle doit être connectée avec ce prénom.</p>` : '<p class="gris">Écrivez d\'abord les prénoms dans « Qui mange à la maison ».</p>'}
+    </div></details><details class="section" id="s-paniers"><summary>Bouton « Les paniers sont prêts »</summary><div></div></details><details class="section" id="s-faim"><summary>Bouton « J'ai faim ! »</summary><div>${gens.length ? `<label for="fq2">Pour qui ?</label><select id="fq2"><option value="0">Personne</option>${gens.map(g => `<option value="${g.id}" ${g.id === faim.id ? 'selected' : ''}>${esc(g.nom)}</option>`).join('')}</select><p class="petit" id="fdit" role="status"></p><p class="erreur" role="alert"></p><p class="gris petit">Le bouton apparaît seulement sur la page d'accueil de cette personne. Elle doit être connectée avec ce prénom.</p>` : '<p class="gris">Écrivez d\'abord les prénoms dans « Qui mange à la maison ».</p>'}
     </div></details><details class="section" id="s-agendas"><summary>Agendas</summary><div><div id="ags"></div><form id="fa"><label for="an">Nom de l'agenda</label><input id="an" maxlength="40" required placeholder="ex. Famille">
     <label for="aa">Lien de l'agenda</label><input id="aa" type="password" autocomplete="off" required>
     <details><summary>Où trouver le lien sur iPhone (iCloud)</summary><ol class="petit"><li>Ouvrez l'app Calendrier d'Apple.</li><li>Touchez « Calendriers », en bas.</li><li>Touchez le ⓘ à côté du calendrier de la famille.</li><li>Activez « Calendrier public ».</li><li>Touchez « Partager le lien », puis « Copier ».</li><li>Revenez ici et collez-le dans la case.</li></ol><p class="petit gris">Toute personne qui a ce lien peut lire le calendrier. Ne le collez qu'ici.</p></details>
@@ -305,6 +305,7 @@ async function reglages(actuelle) {
     $('#qr').innerHTML = `<p><b>${esc(x.prenom)}</b> scanne ce code avec l'appareil photo.</p><a class="btn clair" id="wa" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">Envoyer le lien par WhatsApp</a><p>Si l'application demande encore un mot de passe après l'ajout à l'écran d'accueil, saisir : <b class="code">${x.code.replace(/(.{5})/, '$1 ')}</b></p><p class="gris petit">Valable 24 heures. Ne le montrez qu'à la famille.</p>`;
     $('#qr').prepend(c); c.scrollIntoView({ block: 'center' }); }); };
   brancherGens(() => { if (!gens.length) return vue(); $('#fg .btn').textContent = 'Enregistré'; });
+  P.reglage($('#s-paniers > div'), gens, pan);
   if ($('#fq2')) $('#fq2').onchange = async () => { const c = $('#fq2'), e = $('#s-faim .erreur'); c.disabled = true; e.textContent = $('#fdit').textContent = '';
     try { const x = await api('PUT', 'faim', { id: c.value }); if ($('#fdit')) $('#fdit').textContent = x.id ? `Enregistré pour ${c.selectedOptions[0].textContent}.` : 'Le bouton est retiré.'; } catch (x) { e.textContent = x.message; } finally { c.disabled = false; } };
   const montrerAgendas = l => { $('#ags').innerHTML = l.map(a => `<div class="rang"><span>${esc(a.nom)}</span><button type="button" data-a="${a.id}">Retirer</button></div>`).join('') || '<p class="gris">Aucun agenda relié.</p>';
@@ -453,31 +454,32 @@ async function agenda(actuelle) {
 
 // ---------- Accueil : l'essentiel du jour
 async function accueil(actuelle) {
-  const d = auj(), s = await api('GET', 'repas?du=' + d); if (!actuelle()) return;
+  const d = auj(), [s, pan, P] = await Promise.all([api('GET', 'repas?du=' + d), api('GET', 'paniers'), import('./paniers.js')]); if (!actuelle()) return;
   if (!s.personnes.length) { $app.innerHTML = `<h1>Bienvenue ${esc(moi.prenom)}</h1><p>Pour commencer, qui mange à la maison ?</p>${formulaireGens([])}`; brancherGens(vue); return; }
   const simple = t => t.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();   // accents et majuscules ne comptent pas
   const mienne = s.personnes.find(p => p.nom.toLowerCase() === moi.prenom.toLowerCase()) || s.personnes.find(p => simple(p.nom) === simple(moi.prenom));
   const reponse = (v, id) => s.presences.find(p => p.date === d && p.service === v && p.personne_id === id)?.etat || '';
   const table = v => { const l = e => s.personnes.filter(p => reponse(v, p.id) === e).map(p => esc(p.nom)), o = l('oui'), t = l('peutetre'), n = l('non');
     return [o.length ? `${o.length} à table : ${o.join(', ')}` : 'Personne d\'inscrit', t.length && `Peut-être : ${t.join(', ')}`, n.length && `Non présent : ${n.join(', ')}`].filter(Boolean).join('<br>'); };
-  $app.innerHTML = `<h1>Bonjour ${esc(moi.prenom)}</h1><p class="gris date">${jourLong(d)}</p>${mienne && mienne.id === s.faim ? `<button class="btn faim" type="button" id="faim" aria-label="J'ai faim !"><span>J'ai faim</span><b>!</b></button><p class="petit gris" id="faimdit" role="status">Prévient tous les autres téléphones que vous avez faim.</p>` : ''}<button class="btn table" type="button" id="table">À table !</button><p class="petit gris" id="appel" role="status">Prévient tous les téléphones que le repas est prêt.</p><p class="erreur" role="alert"></p>
+  $app.innerHTML = `<h1>Bonjour ${esc(moi.prenom)}</h1><p class="gris date">${jourLong(d)}</p><div id="paniers"></div>${mienne && mienne.id === s.faim ? `<button class="btn faim" type="button" id="faim" aria-label="J'ai faim !"><span>J'ai faim</span><b>!</b></button><p class="petit gris" id="faimdit" role="status">Prévient tous les autres téléphones que vous avez faim.</p>` : ''}<button class="btn table" type="button" id="table">À table !</button><p class="petit gris" id="appel" role="status">Prévient tous les téléphones que le repas est prêt.</p><p class="erreur" id="eac" role="alert"></p>
     <section class="jour"><h2>À table aujourd'hui</h2>${['midi', 'soir'].map(v => { const p = s.plats.find(x => x.date === d && x.service === v)?.plat;
       return `<div class="service"><a href="#/plat/${d}/${v}"><b>${v === 'midi' ? 'Midi' : 'Soir'}</b><span class="${p ? '' : 'vide'}">${p ? esc(p) : 'Choisir un plat'}</span></a>${p ? `<a class="lien" href="#/recette/${encodeURIComponent(p)}/${d}/${v}">Voir la recette</a>` : ''}
       <p class="petit gris" data-t="${v}">${table(v)}</p>${mienne ? `<div class="gens reponse">${Object.entries(ETATS).map(([k, [i, t]]) => `<button type="button" data-v="${v}" data-r="${k}" data-etat="${reponse(v, mienne.id) === k ? k : ''}" aria-pressed="${reponse(v, mienne.id) === k}"><i aria-hidden="true">${i}</i>${t}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</section>
     <section class="jour"><h2>Prochains rendez-vous</h2><div id="rdv"><p class="service gris">Lecture des agendas…</p></div></section>
     <a class="btn" href="#/repas">Planning des repas</a><a class="btn clair" href="#/ajouter">Ajouter un ticket</a>`;
-  if ($('#faim')) $('#faim').onclick = () => agir($('#faim'), $('.erreur'), async () => {
+  P.montrer($('#paniers'), pan, mienne?.id, actuelle);
+  if ($('#faim')) $('#faim').onclick = () => agir($('#faim'), $('#eac'), async () => {
     const x = await api('POST', 'faim'); if ($('#faimdit')) $('#faimdit').textContent = `C'est dit : ${x.telephones} téléphone${x.telephones > 1 ? 's' : ''} prévenu${x.telephones > 1 ? 's' : ''}.`; });
-  $('#table').onclick = () => agir($('#table'), $('.erreur'), async () => {
+  $('#table').onclick = () => agir($('#table'), $('#eac'), async () => {
     const x = await api('POST', 'table'); if ($('#appel')) $('#appel').textContent = `C'est parti : ${x.telephones} téléphone${x.telephones > 1 ? 's' : ''} prévenu${x.telephones > 1 ? 's' : ''}.`; });
   $app.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => {
-    const service = b.dataset.v, etat = b.dataset.etat ? '' : b.dataset.r, freres = [...$app.querySelectorAll(`[data-v=${service}]`)]; freres.forEach(x => x.disabled = true); $('.erreur').textContent = '';
+    const service = b.dataset.v, etat = b.dataset.etat ? '' : b.dataset.r, freres = [...$app.querySelectorAll(`[data-v=${service}]`)]; freres.forEach(x => x.disabled = true); $('#eac').textContent = '';
     try {
       await api('PUT', 'presence', { date: d, service, personne_id: mienne.id, etat });
       s.presences = s.presences.filter(p => !(p.date === d && p.service === service && p.personne_id === mienne.id));
       if (etat) s.presences.push({ date: d, service, personne_id: mienne.id, etat });
       if (actuelle()) { freres.forEach(x => { x.dataset.etat = x.dataset.r === etat ? etat : ''; x.setAttribute('aria-pressed', x.dataset.r === etat); }); $(`[data-t=${service}]`).innerHTML = table(service); }
-    } catch (e) { if (actuelle()) $('.erreur').textContent = e.message; } finally { freres.forEach(x => x.disabled = false); }
+    } catch (e) { if (actuelle()) $('#eac').textContent = e.message; } finally { freres.forEach(x => x.disabled = false); }
   });
   // Les agendas peuvent être lents : le reste de la page n'attend pas
   evenements().then(x => { if (!actuelle()) return;
