@@ -15,7 +15,7 @@ function raison(l) {
   if (l.valide) return ''; if (!l.magasin) return 'Magasin non trouvé'; if (l.date.slice(0, 4) < String(new Date().getFullYear() - 1)) return 'Date ancienne : est-elle juste ?';
   const k = cle(l); return connus.has(k) || lignes.some(x => x !== l && x.lu && cle(x) === k && lignes.indexOf(x) < lignes.indexOf(l)) ? 'Même date et même prix qu\'un autre ticket' : '';
 }
-async function insister(fn) {   // réseau coupé ou IA surchargée : on attend, puis on réessaie
+export async function insister(fn) {   // réseau coupé ou IA surchargée : on attend, puis on réessaie
   for (let i = 0; ; i++) try { return await fn(); } catch (e) { if (i >= 3 || (e.statut !== undefined && e.statut !== 503)) throw e; await new Promise(ok => setTimeout(ok, reglage.pause)); }
 }
 async function ouvrier() {

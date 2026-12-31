@@ -19,6 +19,8 @@ function iaAppel(string $methode, string $chemin, string $cle, ?array $corps = n
   if ($corps) curl_setopt($h, CURLOPT_POSTFIELDS, json_encode($corps, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
   $r = curl_exec($h); $s = curl_getinfo($h, CURLINFO_RESPONSE_CODE); $o = json_decode((string)$r, true); $o = is_array($o) ? $o : [];
   if ($s === 200) return $o;
+  // Jamais arrivé jusqu'à l'IA : passager. Une réponse trop longue à venir ne l'est pas, sinon le même ticket bloquerait toujours
+  if (!$s && !(curl_errno($h) === CURLE_OPERATION_TIMEDOUT && curl_getinfo($h, CURLINFO_CONNECT_TIME) > 0)) throw new Refus(503, 'L\'IA ne répond pas. Réessayez dans un moment');
   $m = is_string($o['error']['message'] ?? null) ? $o['error']['message'] : '';
   error_log("Famille : IA : $s $m");
   if ($s === 401 || $s === 403) throw new Refus(400, 'La clé IA est refusée. Vérifiez-la dans Réglages');

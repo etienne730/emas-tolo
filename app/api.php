@@ -252,6 +252,11 @@ try {
       CREATE INDEX articles_ticket ON articles(ticket_id); CREATE INDEX articles_fichier ON articles(fichier_id); CREATE INDEX articles_cle ON articles(cle);
       CREATE TABLE rayons (cle TEXT PRIMARY KEY, rayon TEXT NOT NULL); ALTER TABLE fichiers ADD COLUMN lu INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 9");
   });
+  // Version 22 : une panne de réseau pouvait marquer une photo comme lue sans son détail
+  if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 10) transaction(function () use ($db) {
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 10) return;
+    $db->exec('UPDATE fichiers SET lu = 0 WHERE ticket_id IS NOT NULL AND ticket_id NOT IN (SELECT COALESCE(a.ticket_id, f.ticket_id) FROM articles a LEFT JOIN fichiers f ON f.id = a.fichier_id WHERE COALESCE(a.ticket_id, f.ticket_id) IS NOT NULL); PRAGMA user_version = 10');
+  });
   $o = api();
   if ($o !== null) repondre($o);
 } catch (Refus $e) { repondre(['erreur' => $e->getMessage()], $e->statut); }
