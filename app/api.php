@@ -184,7 +184,7 @@ function api(): mixed {
     q('DELETE FROM sessions WHERE jeton <> ?', [$moi['jeton']]); q('DELETE FROM invitations');
     return (object)[];
   }
-  foreach (['apiRepas', 'apiAgenda', 'apiPush', 'apiMaj', 'apiBudget', 'apiIa', 'apiCourses'] as $f) if (($o = $f($c, $moi)) !== false) return $o;
+  foreach (['apiRepas', 'apiAgenda', 'apiPush', 'apiMaj', 'apiBudget', 'apiIa', 'apiCourses', 'apiRayons'] as $f) if (($o = $f($c, $moi)) !== false) return $o;
   throw new Refus(404, 'Page introuvable');
 }
 
@@ -192,7 +192,7 @@ $copieDemandee = false;
 function aCopier(bool $maintenant = true): void { global $copieDemandee; if ($maintenant || time() - (int)param('kdrive_essai') > 600) $copieDemandee = true; }
 try {
   foreach (['pdo_sqlite', 'curl', 'mbstring'] as $x) if (!extension_loaded($x)) throw new Refus(500, "Extension PHP manquante chez l'hébergeur : $x");
-  foreach (['kdrive', 'repas', 'agenda', 'push', 'cle', 'maj', 'budget', 'ia', 'courses'] as $x) require __DIR__ . "/$x.php";
+  foreach (['kdrive', 'repas', 'agenda', 'push', 'cle', 'maj', 'budget', 'ia', 'courses', 'rayons'] as $x) require __DIR__ . "/$x.php";
   $data = dossierDonnees();
   $db = new PDO("sqlite:$data/famille.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_TIMEOUT => 10]);
   $db->exec('PRAGMA foreign_keys = ON');
@@ -245,6 +245,12 @@ try {
   if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 8) transaction(function () use ($db) {
     if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 8) return;
     $db->exec("ALTER TABLE courses ADD COLUMN parts TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 8");
+  });
+  if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 9) transaction(function () use ($db) {
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 9) return;
+    $db->exec("CREATE TABLE articles (id INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id INTEGER REFERENCES tickets(id) ON DELETE CASCADE, fichier_id INTEGER REFERENCES fichiers(id) ON DELETE CASCADE, cle TEXT NOT NULL, nom TEXT NOT NULL, montant REAL NOT NULL);
+      CREATE INDEX articles_ticket ON articles(ticket_id); CREATE INDEX articles_fichier ON articles(fichier_id); CREATE INDEX articles_cle ON articles(cle);
+      CREATE TABLE rayons (cle TEXT PRIMARY KEY, rayon TEXT NOT NULL); ALTER TABLE fichiers ADD COLUMN lu INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 9");
   });
   $o = api();
   if ($o !== null) repondre($o);

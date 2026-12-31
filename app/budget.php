@@ -2,10 +2,14 @@
 // Budget nourriture : total par mois, et import de tickets depuis un fichier Excel ou CSV (lu sur le téléphone)
 declare(strict_types=1);
 function moisOk(mixed $m): string { return substr(dateOk(is_string($m) ? "$m-01" : null), 0, 7); }
-function budget(string $mois): array {
+function periodeBudget(string $mois): array {
   // Les douze derniers mois ; pour un mois plus ancien, les douze mois qui finissent par lui
   $debut = fn($m) => date('Y-m', strtotime("$m-01 12:00 -11 months")); $a = date('Y-m'); if ($mois > $a || $mois < $debut($a)) $a = $mois;
-  $l = q("SELECT substr(date, 1, 7) AS mois, COUNT(*) AS nombre, COALESCE(SUM(montant), 0) AS total FROM tickets WHERE categorie = 'Nourriture' AND substr(date, 1, 7) BETWEEN ? AND ? GROUP BY 1 ORDER BY 1 DESC", [$debut($a), $a])->fetchAll();
+  return [$debut($a), $a];
+}
+function budget(string $mois): array {
+  [$du, $a] = periodeBudget($mois);
+  $l = q("SELECT substr(date, 1, 7) AS mois, COUNT(*) AS nombre, COALESCE(SUM(montant), 0) AS total FROM tickets WHERE categorie = 'Nourriture' AND substr(date, 1, 7) BETWEEN ? AND ? GROUP BY 1 ORDER BY 1 DESC", [$du, $a])->fetchAll();
   return ['mois' => $mois, 'objectif' => param('budget_nourriture') === null ? null : (float)param('budget_nourriture'), 'historique' => $l,
     'tickets' => q("SELECT id, objet, magasin, date, montant FROM tickets WHERE categorie = 'Nourriture' AND substr(date, 1, 7) = ? ORDER BY date DESC, id DESC", [$mois])->fetchAll()];
 }
@@ -15,22 +19,24 @@ function importer(array $lignes, string $prenom): array {
   foreach (array_values($lignes) as $i => $x) {
     $m = is_array($x) ? ($x['montant'] ?? null) : null;
     if (!is_int($m) && !is_float($m) || $m < 0 || $m >= 1e7) throw new Refus(400, 'Montant incorrect, ticket ' . ($i + 1));
-    $propres[] = [dateOk($x['date'] ?? null), texte($x['magasin'] ?? '', 80), round((float)$m, 2), texte($x['objet'] ?? '', 120), in_array($x['categorie'] ?? '', CATEGORIES, true) ? $x['categorie'] : 'Autre'];
+    $propres[] = [dateOk($x['date'] ?? null), texte($x['magasin'] ?? '', 80), round((float)$m, 2), texte($x['objet'] ?? '', 120), in_array($x['categorie'] ?? '', CATEGORIES, true) ? $x['categorie'] : 'Autre', is_array($x['articles'] ?? null) ? $x['articles'] : []];
   }
   // Même date, même magasin, même prix : déjà là. Deux achats identiques dans le fichier restent deux achats.
   $cle = fn($d, $m, $p) => "$d|" . mb_strtolower($m) . '|' . number_format((float)$p, 2, '.', '');
-  $ajoutes = transaction(function () use ($propres, $cle, $prenom) {
-    $vus = []; foreach (q('SELECT date, magasin, montant FROM tickets WHERE montant IS NOT NULL')->fetchAll() as $t) { $k = $cle($t['date'], $t['magasin'], $t['montant']); $vus[$k] = ($vus[$k] ?? 0) + 1; }
-    $n = 0;
-    foreach ($propres as [$d, $m, $p, $o, $c]) {
-      $k = $cle($d, $m, $p); if (($vus[$k] ?? 0) > 0) { $vus[$k]--; continue; }
+  [$ajoutes, $detailles] = transaction(function () use ($propres, $cle, $prenom) {
+    $vus = []; foreach (q('SELECT id, date, magasin, montant FROM tickets WHERE montant IS NOT NULL ORDER BY id')->fetchAll() as $t) { $k = $cle($t['date'], $t['magasin'], $t['montant']); $vus[$k][] = $t['id']; }
+    $n = 0; $det = 0;
+    foreach ($propres as [$d, $m, $p, $o, $c, $art]) {
+      $k = $cle($d, $m, $p); if ($vus[$k] ?? []) {   // déjà là : on ajoute seulement le détail qui manquait
+        $id = array_shift($vus[$k]); if ($art && !q('SELECT 1 FROM articles WHERE ticket_id = ?', [$id])->fetchColumn()) { garderArticles($art, $id, null); $det++; } continue;
+      }
       if ($o === '') $o = $c === 'Nourriture' ? 'Courses' : ($m !== '' ? $m : 'Achat');
-      q('INSERT INTO tickets (objet,magasin,date,montant,garantie_mois,fin,categorie,note,auteur) VALUES (?,?,?,?,0,NULL,?,?,?)', [$o, $m, $d, $p, $c, '', $prenom]); $n++;
+      q('INSERT INTO tickets (objet,magasin,date,montant,garantie_mois,fin,categorie,note,auteur) VALUES (?,?,?,?,0,NULL,?,?,?)', [$o, $m, $d, $p, $c, '', $prenom]); $n++; if ($art) garderArticles($art, (int)$GLOBALS['db']->lastInsertId(), null);
     }
-    return $n;
+    return [$n, $det];
   });
   if ($ajoutes) { regler('liste_a_copier', '1'); aCopier(); }
-  return ['ajoutes' => $ajoutes, 'deja' => count($propres) - $ajoutes];
+  return ['ajoutes' => $ajoutes, 'deja' => count($propres) - $ajoutes, 'detailles' => $detailles];
 }
 // Ajout groupé : une photo par ticket. Renvoyer deux fois le même paquet n'enregistre rien en double.
 function enregistrerLot(array $l, string $prenom): array {

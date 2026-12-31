@@ -43,10 +43,10 @@ function migros(feuille) {
   const i = Object.fromEntries((feuille.lignes[0] || []).map((c, n) => [String(c).trim(), n])), C = ['Datum', 'Zeit', 'Filiale', 'Kassennummer', 'Transaktionsnummer'];
   if (![...C, 'Umsatz'].every(c => c in i)) return feuille;
   const tickets = new Map();
-  for (const l of feuille.lignes.slice(1)) { if (!l.some(c => c !== '')) continue; const k = C.map(c => l[i[c]]).join('|'), t = tickets.get(k) || { date: l[i.Datum], lieu: String(l[i.Filiale]).trim(), ct: 0 }, m = enMontant(l[i.Umsatz]); t.ct = m === null ? NaN : t.ct + Math.round(m * 100); tickets.set(k, t); }
+  for (const l of feuille.lignes.slice(1)) { if (!l.some(c => c !== '')) continue; const k = C.map(c => l[i[c]]).join('|'), t = tickets.get(k) || { date: l[i.Datum], lieu: String(l[i.Filiale]).trim(), ct: 0, articles: [] }, m = enMontant(l[i.Umsatz]), nom = String(l[i.Artikel] ?? '').trim(); if (m && nom) t.articles.push({ nom, montant: m }); t.ct = m === null ? NaN : t.ct + Math.round(m * 100); tickets.set(k, t); }
   // La caisse arrondit aux 5 centimes inférieurs
   return { nom: 'Migros', decal: 0, note: `Fichier Migros reconnu : ${tickets.size} ticket${tickets.size > 1 ? 's' : ''} retrouvé${tickets.size > 1 ? 's' : ''}.`,
-    lignes: [['Date', 'Magasin', 'Libellé', 'Prix'], ...[...tickets.values()].map(t => [t.date, 'Migros', `Courses, ${t.lieu}`, isNaN(t.ct) ? '' : Math.floor(t.ct / 5) * 5 / 100])] };
+    lignes: [['Date', 'Magasin', 'Libellé', 'Prix'], ...[...tickets.values()].map(t => Object.assign([t.date, 'Migros', `Courses, ${t.lieu}`, isNaN(t.ct) ? '' : Math.floor(t.ct / 5) * 5 / 100], { articles: t.articles }))] };
 }
 export async function lireFichier(f) {
   if (f.size > 15 * 1048576) throw new Error('Fichier trop lourd (15 Mo au maximum).');
@@ -85,6 +85,6 @@ export function convertir({ lignes, decal }, entete, col, categories, defaut) {
   for (const l of lignes.slice(entete + 1)) { if (!l.some(c => c !== '')) continue;
     const date = enDate(val(l, 'date'), decal), montant = enMontant(val(l, 'montant')); if (!date || montant === null || montant < 0) { ignores++; continue; }
     const c = norm(val(l, 'categorie')), categorie = !c ? defaut : categories.find(x => norm(x) === c) || (/(aliment|nourrit|course|epicerie|supermarche|food|boucher|boulang)/.test(c) ? 'Nourriture' : 'Autre');
-    ok.push({ date, montant, magasin: String(val(l, 'magasin')).trim(), objet: String(val(l, 'objet')).trim(), categorie }); }
+    ok.push({ date, montant, magasin: String(val(l, 'magasin')).trim(), objet: String(val(l, 'objet')).trim(), categorie, ...(l.articles ? { articles: l.articles } : {}) }); }
   return { ok, ignores };
 }
