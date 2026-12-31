@@ -2,7 +2,7 @@
 // Lecture d'un ticket par l'IA (Claude, API d'Anthropic). La clé reste sur le site et n'est jamais renvoyée au téléphone.
 declare(strict_types=1);
 const IA_MODELE = 'claude-opus-5-6';
-const IA_PAR_JOUR = 80;
+const IA_PAR_JOUR = 500;
 const IA_CONSIGNE = "Tu lis un ticket de caisse ou une facture, le plus souvent suisse, pour le budget d'une famille. Plusieurs images sont les pages d'un même achat.
 - magasin : le nom de l'enseigne, court (ex. « Migros », « Coop », « Denner »), sans adresse ni raison sociale.
 - date : la date d'achat, au format AAAA-MM-JJ. En Suisse, 03.04.26 veut dire 3 avril 2026.

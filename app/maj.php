@@ -1,7 +1,7 @@
 <?php
 // Mise à jour depuis l'application : le site lit maj.json sur GitHub et remplace ses propres fichiers.
 declare(strict_types=1);
-const VERSION = 14;
+const VERSION = 15;
 const MAJ_ADRESSE = 'https://raw.githubusercontent.com/etienne730/emas-tolo/main/maj.json';
 // Créé par installer.php : seule la personne qui a accès à l'hébergement peut choisir le mot de passe (ou le remettre à zéro)
 const MAJ_LIBRE = __DIR__ . '/.maj-libre';
