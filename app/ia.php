@@ -23,7 +23,26 @@ function iaAppel(string $methode, string $chemin, string $cle, ?array $corps = n
   if ($s === 401 || $s === 403) throw new Refus(400, 'La clé IA est refusée. Vérifiez-la dans Réglages');
   if ($s === 402 || stripos($m, 'credit balance') !== false) throw new Refus(400, 'Le crédit du compte IA est épuisé. Rechargez-le chez Anthropic');
   if ($s === 429 || $s >= 500) throw new Refus(503, 'L\'IA est surchargée. Réessayez dans une minute');
-  throw new Refus(502, $s ? "L'IA n'a pas pu lire ce ticket (erreur $s)" : 'L\'IA ne répond pas. Réessayez dans un moment');
+  throw new Refus(502, $s ? "L'IA n'a pas pu répondre (erreur $s)" : 'L\'IA ne répond pas. Réessayez dans un moment');
+}
+function iaCompter(): void {
+  // Limite par jour : une erreur ou un abus ne peut pas vider le compte
+  $n = transaction(function () { [$j, $n] = explode('|', (param('ia_jour') ?? '') . '|0'); $n = $j === date('Y-m-d') ? (int)$n + 1 : 1; if ($n <= IA_PAR_JOUR) regler('ia_jour', date('Y-m-d') . "|$n"); return $n; });
+  if ($n > IA_PAR_JOUR) throw new Refus(429, 'Limite de ' . IA_PAR_JOUR . ' demandes à l\'IA par jour atteinte. Continuez à la main');
+}
+// Pose une question et rend la réponse au format demandé, ou null si elle est inutilisable
+function iaDemander(string $cle, string $consigne, array $contenu, array $schema, string $refus): ?array {
+  @set_time_limit(230);
+  for ($essai = 0; $essai < 2; $essai++) {
+    $r = iaAppel('POST', '/v1/messages', $cle, ['model' => IA_MODELE, 'max_tokens' => 8000, 'system' => $consigne, 'fallbacks' => 'default',
+      'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]], 'messages' => [['role' => 'user', 'content' => $contenu]]]);
+    $fin = $r['stop_reason'] ?? '';
+    if ($fin === 'refusal') throw new Refus(422, $refus);
+    if ($fin !== 'end_turn') continue;   // réponse incomplète : à jeter
+    $t = array_values(array_filter($r['content'] ?? [], fn($x) => ($x['type'] ?? '') === 'text')); $o = json_decode($t ? (string)end($t)['text'] : '', true);
+    if (is_array($o)) return $o;
+  }
+  return null;
 }
 function iaLire(array $ids): array {
   $cle = param('ia_cle') ?? ''; if ($cle === '') throw new Refus(400, 'Ajoutez d\'abord une clé IA dans Réglages');
@@ -36,22 +55,13 @@ function iaLire(array $ids): array {
     $contenu[] = ['type' => $f['type'] === 'application/pdf' ? 'document' : 'image', 'source' => ['type' => 'base64', 'media_type' => $f['type'], 'data' => base64_encode($b)]];
   }
   if (!$contenu) throw new Refus(400, 'Ajoutez d\'abord une photo');
-  // Limite par jour : une erreur ou un abus ne peut pas vider le compte
-  $n = transaction(function () { [$j, $n] = explode('|', (param('ia_jour') ?? '') . '|0'); $n = $j === date('Y-m-d') ? (int)$n + 1 : 1; if ($n <= IA_PAR_JOUR) regler('ia_jour', date('Y-m-d') . "|$n"); return $n; });
-  if ($n > IA_PAR_JOUR) throw new Refus(429, 'Limite de ' . IA_PAR_JOUR . ' lectures par jour atteinte. Remplissez les cases à la main');
+  iaCompter();
   $contenu[] = ['type' => 'text', 'text' => 'Lis ce ticket. Nous sommes le ' . date('Y-m-d') . '.'];
   $ou = fn(string $t) => ['type' => [$t, 'null']];
   $schema = ['type' => 'object', 'additionalProperties' => false, 'required' => ['magasin', 'date', 'total', 'devise', 'categorie', 'objet'],
     'properties' => ['magasin' => $ou('string'), 'date' => $ou('string'), 'total' => $ou('number'), 'devise' => $ou('string'), 'categorie' => ['type' => 'string', 'enum' => CATEGORIES], 'objet' => $ou('string')]];
-  @set_time_limit(230);
-  for ($essai = 0; $essai < 2; $essai++) {
-    $r = iaAppel('POST', '/v1/messages', $cle, ['model' => IA_MODELE, 'max_tokens' => 8000, 'system' => IA_CONSIGNE, 'fallbacks' => 'default',
-      'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]], 'messages' => [['role' => 'user', 'content' => $contenu]]]);
-    $fin = $r['stop_reason'] ?? '';
-    if ($fin === 'refusal') throw new Refus(422, 'L\'IA n\'a pas voulu lire ce document. Remplissez les cases à la main');
-    if ($fin !== 'end_turn') continue;   // réponse incomplète : à jeter
-    $t = array_values(array_filter($r['content'] ?? [], fn($x) => ($x['type'] ?? '') === 'text')); $o = json_decode($t ? (string)end($t)['text'] : '', true);
-    if (!is_array($o)) continue;
+  $o = iaDemander($cle, IA_CONSIGNE, $contenu, $schema, 'L\'IA n\'a pas voulu lire ce document. Remplissez les cases à la main');
+  if ($o) {
     try { $date = dateOk($o['date'] ?? null); if ($date > date('Y-m-d', time() + 86400) || $date < '2000-01-01') $date = null; } catch (Refus) { $date = null; }
     $total = $o['total'] ?? null; $total = (is_int($total) || is_float($total)) && $total >= 0 && $total < 1e7 ? round((float)$total, 2) : null;
     return ['magasin' => texte($o['magasin'] ?? '', 80), 'date' => $date, 'montant' => $total, 'devise' => strtoupper(texte($o['devise'] ?? '', 5)),

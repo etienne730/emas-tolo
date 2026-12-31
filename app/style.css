@@ -35,8 +35,8 @@ label.btn input{position:absolute;opacity:0;width:1px;min-height:0;height:1px;pa
 .pages button{width:100%;min-height:44px;border:0;background:none;color:var(--rouge);font:inherit;font-size:15px;cursor:pointer}
 dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;margin:16px 0}dt{color:var(--gris)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 .photo{display:block;width:100%;border-radius:12px;border:1px solid var(--bord);margin:12px 0 0}
-#bas{position:fixed;bottom:0;left:0;right:0;z-index:3;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--bord);padding-bottom:env(safe-area-inset-bottom)}
-#bas a{min-height:58px;display:grid;place-items:center;color:var(--gris);text-decoration:none;font-weight:600;border-top:4px solid transparent}
+#bas{position:fixed;bottom:0;left:0;right:0;z-index:3;display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-top:1px solid var(--bord);padding-bottom:env(safe-area-inset-bottom)}
+#bas a{font-size:16px;min-height:58px;display:grid;place-items:center;color:var(--gris);text-decoration:none;font-weight:600;border-top:4px solid transparent}
 #bas [aria-current]{color:var(--nuit);border-color:var(--ciel);background:var(--v2)}
 .sem{display:grid;grid-template-columns:52px 1fr 52px;gap:8px;align-items:center;text-align:center;font-weight:650;margin-bottom:12px}.sem .btn{margin:0;font-size:22px}
 .jour{background:#fff;border:1px solid var(--bord);border-radius:14px;margin:0 0 14px;overflow:hidden}
@@ -82,3 +82,7 @@ tbody button{font:inherit;color:var(--v);background:none;border:0;padding:0;min-
 .liste.simple a{grid-template-columns:1fr auto}
 .tk{background:#fff;border-radius:14px;overflow:hidden}.tk:not(:empty){border:1px solid var(--bord)}.tk details{margin:0}.tk details+details{border-top:1px solid var(--bord)}.tk summary{display:grid;grid-template-columns:1fr auto;gap:12px;padding:10px 14px;color:inherit;list-style:none}.tk summary::-webkit-details-marker{display:none}.tk summary b,.tk summary span span{display:block;overflow-wrap:anywhere}.tk details[open]>summary{background:var(--v2)}.fiche{padding:0 14px 10px}
 #etat{margin-top:14px}
+.ajouter{display:grid;grid-template-columns:1fr auto;gap:8px}.ajouter .btn{margin:0;width:auto}.fait label>span{text-decoration:line-through;color:var(--gris)}.idee button[data-s]{color:var(--gris);min-width:44px;font-size:18px}.idee .gris{font-size:15px}
+.liste a.versplat{grid-template-columns:1fr auto;min-height:56px;font-weight:600}.versplat small{display:block;font-weight:400;font-size:15px}.versplat small::first-letter{text-transform:uppercase}.versplat b{color:var(--v);font-size:24px}
+.ing{list-style:none;margin:0;padding:0 0 8px}.etapes{padding:10px 16px 14px 38px;margin:0}.etapes li{margin:0 0 10px}.btn+p#dit:not(:empty){background:var(--v2);border-radius:12px;padding:10px 14px}#aj{margin-bottom:14px}
+.liste .idee a.lien,.service a.lien{display:inline-flex;align-items:center;min-height:44px;color:var(--v);font-size:15px;text-decoration:underline;padding:0}
