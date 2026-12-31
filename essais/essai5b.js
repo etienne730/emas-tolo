@@ -4,7 +4,7 @@ const tel=async n=>{const c=await b.newContext({viewport:{width:390,height:844},
 await c.addInitScript(([k,a])=>{let s=JSON.parse(localStorage.s||'null');const f=()=>s&&{toJSON:()=>s,unsubscribe:async()=>{s=null;delete localStorage.s;return true}};Object.defineProperty(Notification,'permission',{get:()=>'granted'});Notification.requestPermission=async()=>'granted';
 PushManager.prototype.getSubscription=async()=>f();PushManager.prototype.subscribe=async o=>{if(o.applicationServerKey.length!==65)throw 1;s={endpoint:a,keys:{p256dh:k.cle,auth:k.secret}};localStorage.s=JSON.stringify(s);return f()}},[k,P+'/'+n]);
 const p=await c.newPage();p.on('pageerror',e=>err.push(e.message));p.J=(m,r,o)=>p.evaluate(async([m,r,o])=>{const x=await fetch('api.php?r='+r,{method:m==='GET'?'GET':'POST',headers:{'X-Methode':m},body:o&&JSON.stringify(o)});return{s:x.status,o:await x.json()}},[m,r,o]);
-await p.goto(U);await p.fill('#prenom',n);await p.fill('#mdp',MDP);await p.click('.btn');await p.waitForSelector('#haut:not([hidden])');return p};
+await p.addInitScript(()=>new MutationObserver(()=>document.querySelectorAll('details.section:not([open])').forEach(d=>d.open=true)).observe(document,{childList:true,subtree:true}));await p.goto(U);await p.fill('#prenom',n);await p.fill('#mdp',MDP);await p.click('.btn');await p.waitForSelector('#haut:not([hidden])');return p};
 const a=await tel('Alex'),s=await tel('Sam');await a.J('PUT','personnes',{personnes:[{nom:'Alex'},{nom:'Sam'}]});
 for(const p of[a,s]){await p.goto(U+'#/reglages');await p.click('#pon');await p.waitForSelector('#poff')}
 let r=await recus();A.deepEqual(r.map(x=>x.titre),['Notifications activées','Notifications activées']);ok('activation, essai signé et déchiffré');

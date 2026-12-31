@@ -191,6 +191,8 @@ async function montrerMaj() {
       + (face ? `<p class="gris petit">Ce téléphone utilise ${faceNom} pour les mises à jour.</p>` : possible ? `<details><summary>Utiliser ${faceNom} pour les mises à jour</summary>${formulaire('ff', 'Mot de passe des mises à jour, une dernière fois', 'Activer sur ce téléphone', true)}</details>` : ''));
   const fini = () => { z.innerHTML = '<p><b>Mise à jour terminée.</b> L\'application redémarre…</p>'; setTimeout(() => location.reload(), 2500); };
   const brancher = (f, action) => { if ($('#' + f)) $('#' + f).onsubmit = e => { e.preventDefault(); agir($(`#${f} .btn`), $(`#${f} .erreur`), () => action($(`#${f}m`).value)); }; };
+  if (m.nouvelle || m.libre) $('#s-maj').open = true;
+  $('#s-maj > summary').textContent = 'Mise à jour de l\'application' + (m.nouvelle ? ' : nouvelle version' : '');
   brancher('fl', async mdp => { await api('PUT', 'maj', { mdp }); await montrerMaj(); });
   brancher('fv', async mdp => { await api('POST', 'maj', { mdp }); fini(); });
   brancher('ff', async mdp => { await faceActiver(mdp); await montrerMaj(); });
@@ -199,27 +201,27 @@ async function montrerMaj() {
 async function reglages(actuelle) {
   const [r, gens, agendas] = await Promise.all([api('GET', 'reglages'), api('GET', 'personnes'), api('GET', 'agendas')]); if (!actuelle()) return;
   const situation = !r.actif ? 'Pas encore relié : les photos sont seulement sur le site.' : r.erreur ? 'Dernière copie échouée : ' + r.erreur : r.en_attente ? `${r.en_attente} ticket(s) en attente de copie.` : 'Tout est copié sur kDrive.';
-  $app.innerHTML = `<h1>Réglages</h1><p>Vous êtes connecté sous le nom de ${esc(moi.prenom)}.</p><button class="btn clair" id="sortir">Se déconnecter</button>
-    <h2>Notifications</h2><div id="push"></div>
-    <h2>Connecter un téléphone</h2>${gens.length ? `<form id="fq"><label for="qp">Pour qui ?</label><select id="qp">${gens.map(g => `<option>${esc(g.nom)}</option>`).join('')}</select>
+  $app.innerHTML = `<h1>Réglages</h1><p>Vous êtes connecté sous le nom de ${esc(moi.prenom)}.</p>
+    <details class="section" id="s-notif" open><summary>Notifications</summary><div><div id="push"></div>
+    </div></details><details class="section" id="s-tel"><summary>Connecter un téléphone</summary><div>${gens.length ? `<form id="fq"><label for="qp">Pour qui ?</label><select id="qp">${gens.map(g => `<option>${esc(g.nom)}</option>`).join('')}</select>
     <button class="btn">Afficher le QR code</button><p class="erreur" role="alert"></p></form><div id="qr" class="qr"></div>` : '<p class="gris">Enregistrez d\'abord les prénoms ci-dessous.</p>'}
-    <h2>À table</h2>${formulaireGens(gens)}
-    <h2>Agendas</h2><div id="ags"></div><form id="fa"><label for="an">Nom de l'agenda</label><input id="an" maxlength="40" required placeholder="ex. Famille">
+    </div></details><details class="section" id="s-gens"><summary>Qui mange à la maison</summary><div>${formulaireGens(gens)}
+    </div></details><details class="section" id="s-agendas"><summary>Agendas</summary><div><div id="ags"></div><form id="fa"><label for="an">Nom de l'agenda</label><input id="an" maxlength="40" required placeholder="ex. Famille">
     <label for="aa">Lien de l'agenda</label><input id="aa" type="password" autocomplete="off" required>
     <details><summary>Où trouver le lien sur iPhone (iCloud)</summary><ol class="petit"><li>Ouvrez l'app Calendrier d'Apple.</li><li>Touchez « Calendriers », en bas.</li><li>Touchez le ⓘ à côté du calendrier de la famille.</li><li>Activez « Calendrier public ».</li><li>Touchez « Partager le lien », puis « Copier ».</li><li>Revenez ici et collez-le dans la case.</li></ol><p class="petit gris">Toute personne qui a ce lien peut lire le calendrier. Ne le collez qu'ici.</p></details>
     <details><summary>Où trouver le lien dans Google Agenda</summary><p class="gris petit">Sur un ordinateur : Paramètres, choisissez l'agenda à gauche, puis « Intégrer l'agenda ». Copiez l'adresse <b>secrète</b> au format iCal.</p></details>
     <button class="btn">Ajouter cet agenda</button><p class="erreur" role="alert"></p></form>
-    <h2>Copie des tickets sur kDrive</h2><p id="sit" class="${r.erreur ? 'erreur' : 'gris'}">${esc(situation)}</p>
-    <form id="fk"><label for="ki">ID kDrive</label><input id="ki" inputmode="numeric" required value="${esc(r.kdrive_id)}"><p class="gris petit">Le nombre dans l'adresse de votre kDrive, après « /drive/ ».</p>
+    </div></details><details class="section" id="s-kdrive"><summary>Copie des tickets sur kDrive</summary><div><p id="sit" class="${r.erreur ? 'erreur' : 'gris'}">${esc(situation)}</p>
+    <form id="fk"><label for="ki">ID kDrive</label><input id="ki" inputmode="numeric" required value="${esc(r.kdrive_id)}"><p class="gris petit">Le nombre dans l'adresse de votre kDrive, après « /drive/ ».</p>
     <label for="ku">E-mail du compte Infomaniak</label><input id="ku" type="email" autocomplete="off" required value="${esc(r.kdrive_user)}">
     <label for="kp">Mot de passe d'application</label><input id="kp" type="password" autocomplete="new-password" ${r.kdrive_mdp_enregistre ? 'placeholder="déjà enregistré"' : 'required'}>
     <label for="kd">Dossier</label><input id="kd" required value="${esc(r.kdrive_dossier)}"><p class="gris petit">Le nom exact d'un dossier qui existe dans kDrive. Choisissez un dossier privé.</p>
     <button class="btn">Enregistrer et tester</button><p class="erreur" role="alert"></p></form>
-    <h2>Mot de passe de la famille</h2><form id="fm"><label for="ma">Actuel</label><input id="ma" type="password" autocomplete="current-password" required>
+    </div></details><details class="section" id="s-mdp"><summary>Mot de passe de la famille</summary><div><form id="fm"><label for="ma">Actuel</label><input id="ma" type="password" autocomplete="current-password" required>
     <label for="mn">Nouveau (10 caractères ou plus)</label><input id="mn" type="password" autocomplete="new-password" minlength="10" required>
     <div class="idee"><label><input type="checkbox" id="mv"><span>Afficher les mots de passe</span></label></div>
     <button class="btn">Changer</button><p class="erreur" role="alert"></p><p class="gris petit" id="mok">Les autres téléphones devront le saisir à nouveau, et les liens et QR codes déjà envoyés ne marcheront plus.</p></form>
-    <h2>Mise à jour de l'application</h2><div id="maj"><p class="gris">Recherche d'une nouvelle version…</p></div>`;
+    </div></details><details class="section" id="s-maj"><summary>Mise à jour de l'application</summary><div><div id="maj"><p class="gris">Recherche d'une nouvelle version…</p></div></div></details><button class="btn clair" id="sortir">Se déconnecter</button>`;
   montrerMaj().catch(e => { if ($('#maj')) $('#maj').innerHTML = `<p class="erreur">${esc(e.message)}</p>`; });
   montrerPush().catch(e => { if ($('#push')) $('#push').innerHTML = `<p class="erreur">${esc(e.message)}</p>`; });
   if ($('#fq')) $('#fq').onsubmit = e => { e.preventDefault(); agir($('#fq .btn'), $('#fq .erreur'), async () => {
@@ -267,7 +269,7 @@ async function repas(actuelle) {
   const montrer = s => {
     const la = Object.fromEntries(s.presences.map(p => [cle(p.date, p.service, p.personne_id), p.etat])), plats = Object.fromEntries(s.plats.map(p => [cle(p.date, p.service), p.plat]));
     $app.innerHTML = `<div class="sem"><button class="btn clair" id="av" aria-label="7 jours avant">‹</button><span>${jour(du).slice(0, 5)} au ${jour(ajouterJours(du, 6)).slice(0, 5)}</span><button class="btn clair" id="ap" aria-label="7 jours après">›</button></div>
-      <p class="petit gris legende">Touchez un prénom pour changer : ${Object.entries(ETATS).map(([k, [i, t]]) => `<span data-etat="${k}">${i} ${t}</span>`).join(' ')}</p><p class="erreur" role="alert"></p>${[0, 1, 2, 3, 4, 5, 6].map(n => { const d = ajouterJours(du, n); return `<section class="jour"><h2>${nomJour(d)}</h2>${['midi', 'soir'].map(v => { const p = plats[cle(d, v)];
+      <p class="petit gris legende">Touchez un prénom pour changer sa réponse.<span>${Object.entries(ETATS).map(([k, [i, t]]) => `<b data-etat="${k}">${i} ${t}</b>`).join('')}</span></p><p class="erreur" role="alert"></p>${[0, 1, 2, 3, 4, 5, 6].map(n => { const d = ajouterJours(du, n); return `<section class="jour"><h2>${nomJour(d)}</h2>${['midi', 'soir'].map(v => { const p = plats[cle(d, v)];
         return `<div class="service"><a href="#/plat/${d}/${v}"><b>${v === 'midi' ? 'Midi' : 'Soir'}</b><span class="${p ? '' : 'vide'}">${p ? esc(p) : 'Choisir un plat'}</span><small class="gris" data-n></small></a>
         <div class="gens">${s.personnes.map(g => `<button type="button" data-k="${cle(d, v, g.id)}" data-nom="${esc(g.nom)}" data-etat="${la[cle(d, v, g.id)] || ''}"><i></i>${esc(g.nom)}</button>`).join('')}</div></div>`; }).join('')}</section>`; }).join('')}
       <button class="btn clair" id="rep">Reprendre les présences des 7 jours d'avant</button><a class="btn clair" href="#/idees">Voir les idées de repas</a>`;
@@ -384,7 +386,7 @@ async function accueil(actuelle) {
   $app.innerHTML = `<h1>Bonjour ${esc(moi.prenom)}</h1><p class="gris date">${jourLong(d)}</p><button class="btn table" type="button" id="table">À table !</button><p class="petit gris" id="appel" role="status">Prévient tous les téléphones que le repas est prêt.</p><p class="erreur" role="alert"></p>
     <section class="jour"><h2>À table aujourd'hui</h2>${['midi', 'soir'].map(v => { const p = s.plats.find(x => x.date === d && x.service === v)?.plat;
       return `<div class="service"><a href="#/plat/${d}/${v}"><b>${v === 'midi' ? 'Midi' : 'Soir'}</b><span class="${p ? '' : 'vide'}">${p ? esc(p) : 'Choisir un plat'}</span></a>
-      <p class="petit gris" data-t="${v}">${table(v)}</p>${mienne ? `<div class="gens">${Object.entries(ETATS).map(([k, [i, t]]) => `<button type="button" data-v="${v}" data-r="${k}" data-etat="${reponse(v, mienne.id) === k ? k : ''}" aria-pressed="${reponse(v, mienne.id) === k}">${i} ${t}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</section>
+      <p class="petit gris" data-t="${v}">${table(v)}</p>${mienne ? `<div class="gens reponse">${Object.entries(ETATS).map(([k, [i, t]]) => `<button type="button" data-v="${v}" data-r="${k}" data-etat="${reponse(v, mienne.id) === k ? k : ''}" aria-pressed="${reponse(v, mienne.id) === k}"><i aria-hidden="true">${i}</i>${t}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</section>
     <section class="jour"><h2>Prochains rendez-vous</h2><div id="rdv"><p class="service gris">Lecture des agendas…</p></div></section>
     <a class="btn" href="#/repas">Planning des repas</a><a class="btn clair" href="#/ajouter">Ajouter un ticket</a>`;
   $('#table').onclick = () => agir($('#table'), $('.erreur'), async () => {
