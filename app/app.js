@@ -368,7 +368,7 @@ async function choisirPlat(actuelle, date, service) {
   const [{ idees: l }, s] = await Promise.all([api('GET', 'idees'), api('GET', 'repas?du=' + date)]); if (!actuelle()) return;
   const prevu = s.plats.find(p => p.date === date && p.service === service)?.plat || '';
   l.sort((a, b) => b.envies.length - a.envies.length);
-  $app.innerHTML = `<h1>${jourLong(date)}, ${service}</h1>${prevu ? `<a class="btn clair" href="#/recette/${encodeURIComponent(prevu)}">Recette et ingrédients</a>` : ''}<form><label for="plat">Plat</label><input id="plat" maxlength="100" value="${esc(prevu)}" placeholder="Écrire un plat"><button class="btn">Enregistrer</button>
+  $app.innerHTML = `<h1>${jourLong(date)}, ${service}</h1>${prevu ? `<a class="btn clair" href="#/recette/${encodeURIComponent(prevu)}/${date}/${service}">Recette et ingrédients</a>` : ''}<form><label for="plat">Plat</label><input id="plat" maxlength="100" value="${esc(prevu)}" placeholder="Écrire un plat"><button class="btn">Enregistrer</button>
     ${prevu ? '<button type="button" class="btn danger" id="vider">Retirer ce plat</button>' : ''}<p class="erreur" role="alert"></p></form>
     <h2>Ou choisir une idée</h2><p class="gris petit">Les plats dont quelqu'un a envie sont en premier.</p><ul class="liste">${l.map((i, n) => `<li><button class="choix" data-n="${n}">${esc(i.nom)}${i.envies.length ? `<small>Envie : ${esc(i.envies.join(', '))}</small>` : ''}</button></li>`).join('')}</ul><a class="btn danger" href="#/repas">Annuler</a>`;
   const poser = (b, plat) => agir(b, $('.erreur'), async () => { await api('PUT', 'plat', { date, service, plat }); location.replace('#/repas'); });
@@ -461,7 +461,7 @@ async function accueil(actuelle) {
     return [o.length ? `${o.length} à table : ${o.join(', ')}` : 'Personne d\'inscrit', t.length && `Peut-être : ${t.join(', ')}`, n.length && `Non présent : ${n.join(', ')}`].filter(Boolean).join('<br>'); };
   $app.innerHTML = `<h1>Bonjour ${esc(moi.prenom)}</h1><p class="gris date">${jourLong(d)}</p>${mienne && mienne.id === s.faim ? `<button class="btn faim" type="button" id="faim" aria-label="J'ai faim !"><span>J'ai faim</span><b>!</b></button><p class="petit gris" id="faimdit" role="status">Prévient tous les autres téléphones que vous avez faim.</p>` : ''}<button class="btn table" type="button" id="table">À table !</button><p class="petit gris" id="appel" role="status">Prévient tous les téléphones que le repas est prêt.</p><p class="erreur" role="alert"></p>
     <section class="jour"><h2>À table aujourd'hui</h2>${['midi', 'soir'].map(v => { const p = s.plats.find(x => x.date === d && x.service === v)?.plat;
-      return `<div class="service"><a href="#/plat/${d}/${v}"><b>${v === 'midi' ? 'Midi' : 'Soir'}</b><span class="${p ? '' : 'vide'}">${p ? esc(p) : 'Choisir un plat'}</span></a>${p ? `<a class="lien" href="#/recette/${encodeURIComponent(p)}">Voir la recette</a>` : ''}
+      return `<div class="service"><a href="#/plat/${d}/${v}"><b>${v === 'midi' ? 'Midi' : 'Soir'}</b><span class="${p ? '' : 'vide'}">${p ? esc(p) : 'Choisir un plat'}</span></a>${p ? `<a class="lien" href="#/recette/${encodeURIComponent(p)}/${d}/${v}">Voir la recette</a>` : ''}
       <p class="petit gris" data-t="${v}">${table(v)}</p>${mienne ? `<div class="gens reponse">${Object.entries(ETATS).map(([k, [i, t]]) => `<button type="button" data-v="${v}" data-r="${k}" data-etat="${reponse(v, mienne.id) === k ? k : ''}" aria-pressed="${reponse(v, mienne.id) === k}"><i aria-hidden="true">${i}</i>${t}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</section>
     <section class="jour"><h2>Prochains rendez-vous</h2><div id="rdv"><p class="service gris">Lecture des agendas…</p></div></section>
     <a class="btn" href="#/repas">Planning des repas</a><a class="btn clair" href="#/ajouter">Ajouter un ticket</a>`;
@@ -505,7 +505,7 @@ async function vue() {
     else if (h === '/budget') await budget(actuelle);
     else if (h === '/groupe') await (await import('./lot.js')).page(actuelle);
     else if (h === '/courses') await (await import('./courses.js')).courses(actuelle);
-    else if ((r = /^\/recette\/(.{1,900})$/.exec(h))) await (await import('./courses.js')).recette(actuelle, decodeURIComponent(r[1]));
+    else if ((r = /^\/recette\/([^/]{1,900})(?:\/(\d{4}-\d\d-\d\d)\/(midi|soir))?$/.exec(h))) await (await import('./courses.js')).recette(actuelle, decodeURIComponent(r[1]), r[2], r[3]);
     else if (h === '/importer') await importer(actuelle);
     else if (h === '/reglages') await reglages(actuelle);
     else if ((r = /^\/t\/(\d+)\/modifier$/.exec(h))) await formulaire(actuelle, r[1]);

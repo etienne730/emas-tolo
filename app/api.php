@@ -242,6 +242,10 @@ try {
     $db->exec("CREATE TABLE courses (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, pour TEXT NOT NULL DEFAULT '', fait INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE recettes (cle TEXT PRIMARY KEY, plat TEXT NOT NULL, personnes INTEGER NOT NULL, minutes INTEGER NOT NULL, ingredients TEXT NOT NULL, etapes TEXT NOT NULL, auteur TEXT NOT NULL); PRAGMA user_version = 7");
   });
+  if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 8) transaction(function () use ($db) {
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 8) return;
+    $db->exec("ALTER TABLE courses ADD COLUMN parts TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 8");
+  });
   $o = api();
   if ($o !== null) repondre($o);
 } catch (Refus $e) { repondre(['erreur' => $e->getMessage()], $e->statut); }
