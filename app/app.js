@@ -14,8 +14,8 @@ async function api(methode, chemin, corps) {
       body: corps instanceof Blob ? corps : corps && JSON.stringify(corps) });
   } catch { throw new Error('Pas de connexion internet. Réessayez.'); }
   const o = await r.json().catch(() => ({}));
-  if (r.status === 401 && chemin !== 'entrer') { moi = null; entrer(); throw new Error('Connexion nécessaire'); }
-  if (!r.ok) throw new Error(o.erreur || 'Le serveur ne répond pas correctement (' + r.status + ')');
+  if (r.status === 401 && chemin !== 'entrer') { moi = null; entrer(); throw Object.assign(new Error('Connexion nécessaire'), { statut: 401 }); }
+  if (!r.ok) throw Object.assign(new Error(o.erreur || 'Le serveur ne répond pas correctement (' + r.status + ')'), { statut: r.status });
   return o;
 }
 // Bouton bloqué pendant l'action, erreur affichée dans le formulaire
@@ -47,7 +47,7 @@ const nomMois = m => new Date(m + '-15T12:00:00').toLocaleDateString('fr-CH', { 
 const autreMois = (m, n) => { const d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 let moisBudget = '';
 async function budget(actuelle) {
-  const ici = auj().slice(0, 7), mois = moisBudget || ici, b = await api('GET', 'budget?mois=' + mois); if (!actuelle()) return;
+  const ici = auj().slice(0, 7), mois = moisBudget || ici, b = await api('GET', 'budget?mois=' + mois), attente = (await import('./lot.js')).enAttente(); if (!actuelle()) return;
   const m = b.historique.find(x => x.mois === mois) || { total: 0, nombre: 0 }, reste = b.objectif === null ? null : b.objectif - m.total, sans = b.tickets.filter(t => t.montant === null).length;
   const parMagasin = {}; for (const t of b.tickets) { const k = t.magasin.trim() || 'Sans magasin', c = k.toLowerCase(), x = parMagasin[c] ||= { nom: k, n: 0, total: 0 }; x.n++; x.total += t.montant || 0; }
   const finis = b.historique.filter(x => x.mois < ici), somme = b.historique.reduce((n, x) => n + x.total, 0);
@@ -60,7 +60,7 @@ async function budget(actuelle) {
     ${b.historique.length ? `<section class="jour"><h2>Mois par mois</h2>${table(['Mois', 'Tickets', 'CHF'], b.historique.map(x => `<tr ${x.mois === mois ? 'class="ici"' : ''}><th scope="row"><button type="button" data-m="${x.mois}">${nomMois(x.mois)}</button></th><td>${x.nombre}</td><td class="${b.objectif !== null && x.total > b.objectif ? 'trop' : ''}">${nb(x.total)}</td></tr>`).join(''),
       `<tr><th scope="row">Total</th><td>${b.historique.reduce((n, x) => n + x.nombre, 0)}</td><td>${nb(somme)}</td></tr>${finis.length ? `<tr><th scope="row" colspan="2">Moyenne par mois terminé</th><td>${nb(finis.reduce((n, x) => n + x.total, 0) / finis.length)}</td></tr>` : ''}`)}</section>` : ''}
     <h2>Tickets du mois</h2>${b.tickets.length ? `<ul class="liste simple">${b.tickets.map(t => `<li><a href="#/t/${t.id}"><span><b>${esc(t.magasin || t.objet)}</b><span class="petit gris">${jour(t.date)}${t.magasin && t.objet !== 'Courses' ? ', ' + esc(t.objet) : ''}</span></span><span class="prix petit">${chf(t.montant) || 'sans prix'}</span></a></li>`).join('')}</ul>` : '<p class="gris">Aucun ticket de nourriture ce mois.</p>'}
-    <a class="btn clair" href="#/importer">Importer un fichier Excel</a><a class="btn ajout" href="#/ajouter/nourriture">Ajouter un ticket de courses</a>`;
+    <a class="btn clair" href="#/groupe">${attente ? `Reprendre l'ajout groupé (${attente})` : 'Ajouter plusieurs tickets d\'un coup'}</a><a class="btn clair" href="#/importer">Importer un fichier Excel</a><a class="btn ajout" href="#/ajouter/nourriture">Ajouter un ticket de courses</a>`;
   const aller = x => { moisBudget = x === ici ? '' : x; vue(); };
   $('#av').onclick = () => aller(autreMois(mois, -1)); $('#ap').onclick = () => aller(autreMois(mois, 1)); $app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => aller(x.dataset.m));
   $('#fb').onsubmit = e => { e.preventDefault(); agir($('#fb .btn'), $('#fb .erreur'), async () => { await api('PUT', 'budget', { objectif: $('#ob').value.replace(/['’\s]/g, '').replace(',', '.') }); vue(); }); };
@@ -310,7 +310,7 @@ async function reglages(actuelle) {
   const ia = x => { moi.ia = x.ia; $('#iae').textContent = x.ia ? 'Clé acceptée : une nouvelle photo de ticket remplit les cases toute seule.' : 'La clé est retirée.'; $('#iac').value = ''; $('#iac').placeholder = x.ia ? 'déjà enregistrée' : 'sk-ant-…'; $('#iax').hidden = !x.ia; };
   $('#fia').onsubmit = e => { e.preventDefault(); agir($('#fia .btn'), $('#fia .erreur'), async () => ia(await api('PUT', 'ia', { cle: $('#iac').value }))); };
   $('#iax').onclick = () => agir($('#iax'), $('#fia .erreur'), async () => ia(await api('DELETE', 'ia')));
-  $('#sortir').onclick = async () => { await api('POST', 'sortir').catch(() => {}); moi = null; pushVu = false; entrer(); };
+  $('#sortir').onclick = async () => { await api('POST', 'sortir').catch(() => {}); (await import('./lot.js')).oublier(); moi = null; pushVu = false; entrer(); };
   $('#fk').onsubmit = e => { e.preventDefault(); agir($('#fk .btn'), $('#fk .erreur'), async () => {
     const x = await api('PUT', 'reglages', { kdrive_id: $('#ki').value, kdrive_user: $('#ku').value, kdrive_pass: $('#kp').value, kdrive_dossier: $('#kd').value });
     $('#sit').className = 'gris'; $('#sit').textContent = `Connexion réussie. Les tickets sont copiés dans « ${x.dossier} ».`; $('#kp').value = ''; $('#sit').scrollIntoView({ block: 'center' }); }); };
@@ -491,12 +491,13 @@ async function vue() {
   $haut.hidden = $bas.hidden = false;
   if (!pushVu) { pushVu = true; rafraichirPush(); }
   const h = location.hash.slice(1) || '/'; let r;
-  const onglet = h === '/agenda' ? '#/agenda' : /^\/(tickets|budget|importer|ajouter|t\/)/.test(h) ? '#/tickets' : /^\/(repas|idees|plat\/)/.test(h) ? '#/repas' : h === '/reglages' ? '' : '#/';
+  const onglet = h === '/agenda' ? '#/agenda' : /^\/(tickets|budget|groupe|importer|ajouter|t\/)/.test(h) ? '#/tickets' : /^\/(repas|idees|plat\/)/.test(h) ? '#/repas' : h === '/reglages' ? '' : '#/';
   $bas.querySelectorAll('a').forEach(a => a.getAttribute('href') === onglet ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   try {
     if (h === '/ajouter') await formulaire(actuelle);
     else if (h === '/ajouter/nourriture') await formulaire(actuelle, undefined, true);
     else if (h === '/budget') await budget(actuelle);
+    else if (h === '/groupe') await (await import('./lot.js')).page(actuelle);
     else if (h === '/importer') await importer(actuelle);
     else if (h === '/reglages') await reglages(actuelle);
     else if ((r = /^\/t\/(\d+)\/modifier$/.exec(h))) await formulaire(actuelle, r[1]);

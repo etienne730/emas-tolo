@@ -48,7 +48,7 @@ function iaLire(array $ids): array {
     $r = iaAppel('POST', '/v1/messages', $cle, ['model' => IA_MODELE, 'max_tokens' => 8000, 'system' => IA_CONSIGNE, 'fallbacks' => 'default',
       'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]], 'messages' => [['role' => 'user', 'content' => $contenu]]]);
     $fin = $r['stop_reason'] ?? '';
-    if ($fin === 'refusal') throw new Refus(400, 'L\'IA n\'a pas voulu lire ce document. Remplissez les cases à la main');
+    if ($fin === 'refusal') throw new Refus(422, 'L\'IA n\'a pas voulu lire ce document. Remplissez les cases à la main');
     if ($fin !== 'end_turn') continue;   // réponse incomplète : à jeter
     $t = array_values(array_filter($r['content'] ?? [], fn($x) => ($x['type'] ?? '') === 'text')); $o = json_decode($t ? (string)end($t)['text'] : '', true);
     if (!is_array($o)) continue;

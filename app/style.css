@@ -79,3 +79,5 @@ tbody button{font:inherit;color:var(--v);background:none;border:0;padding:0;min-
 .lecture:not(:empty){background:var(--v2);border-radius:12px;padding:10px 14px}
 #res td:first-child{white-space:nowrap}
 .liste.simple a{grid-template-columns:1fr auto}
+.tk{background:#fff;border-radius:14px;overflow:hidden}.tk:not(:empty){border:1px solid var(--bord)}.tk details{margin:0}.tk details+details{border-top:1px solid var(--bord)}.tk summary{display:grid;grid-template-columns:1fr auto;gap:12px;padding:10px 14px;color:inherit;list-style:none}.tk summary::-webkit-details-marker{display:none}.tk summary b,.tk summary span span{display:block;overflow-wrap:anywhere}.tk details[open]>summary{background:var(--v2)}.fiche{padding:0 14px 10px}
+#etat{margin-top:14px}

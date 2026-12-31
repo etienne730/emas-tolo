@@ -32,6 +32,25 @@ function importer(array $lignes, string $prenom): array {
   if ($ajoutes) { regler('liste_a_copier', '1'); aCopier(); }
   return ['ajoutes' => $ajoutes, 'deja' => count($propres) - $ajoutes];
 }
+// Ajout groupé : une photo par ticket. Renvoyer deux fois le même paquet n'enregistre rien en double.
+function enregistrerLot(array $l, string $prenom): array {
+  if (!$l || count($l) > 50) throw new Refus(400, 'Enregistrez entre 1 et 50 tickets à la fois');
+  $erreurs = [];
+  foreach (array_values($l) as $i => $x) {
+    $erreurs[$i] = '';
+    try {
+      if (!is_array($x)) throw new Refus(400, 'Ticket illisible');
+      $f = q('SELECT * FROM fichiers WHERE id = ?', [is_int($x['fichier'] ?? null) ? $x['fichier'] : 0])->fetch();
+      if (!$f) throw new Refus(404, 'La photo n\'est plus sur le site. Enlevez ce ticket et reprenez la photo');
+      if ($f['ticket_id'] !== null) continue;
+      if (!is_int($x['montant'] ?? null) && !is_float($x['montant'] ?? null)) throw new Refus(400, 'Montant incorrect');
+      $c = in_array($x['categorie'] ?? '', CATEGORIES, true) ? $x['categorie'] : 'Autre'; $o = texte($x['objet'] ?? '', 120);
+      if ($o === '') $o = $c === 'Nourriture' ? 'Courses' : (texte($x['magasin'] ?? '', 80) ?: 'Achat');
+      enregistrer(['objet' => $o, 'magasin' => $x['magasin'] ?? '', 'date' => $x['date'] ?? null, 'montant' => $x['montant'], 'garantie_mois' => $c === 'Nourriture' ? 0 : 24, 'categorie' => $c, 'fichiers' => [$f['id']]], null, $prenom);
+    } catch (Refus $e) { $erreurs[$i] = $e->getMessage(); }
+  }
+  return ['erreurs' => $erreurs];
+}
 function apiBudget(string $c, array $moi): mixed {
   if ($c === 'GET budget') return budget(moisOk($_GET['mois'] ?? date('Y-m')));
   if ($c === 'PUT budget') {
@@ -41,5 +60,6 @@ function apiBudget(string $c, array $moi): mixed {
     regler('budget_nourriture', (string)$v); return (object)[];
   }
   if ($c === 'POST tickets/importer') { $l = corps()['lignes'] ?? null; if (!is_array($l)) throw new Refus(400, 'Fichier illisible'); return importer($l, $moi['prenom']); }
+  if ($c === 'POST tickets/lot') { $l = corps()['tickets'] ?? null; return enregistrerLot(is_array($l) ? $l : [], $moi['prenom']); }
   return false;
 }

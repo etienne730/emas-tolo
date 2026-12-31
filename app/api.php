@@ -82,7 +82,7 @@ function etatReglages(): array {
     'erreur' => param('kdrive_erreur') ?? '', 'en_attente' => q('SELECT COUNT(*) FROM tickets WHERE copie < version')->fetchColumn()];
 }
 function menage(): void {
-  foreach (q('SELECT * FROM fichiers WHERE ticket_id IS NULL AND cree < ?', [time() - 86400])->fetchAll() as $f) { @unlink(cheminFichier($f)); q('DELETE FROM fichiers WHERE id = ?', [$f['id']]); }
+  foreach (q('SELECT * FROM fichiers WHERE ticket_id IS NULL AND cree < ?', [time() - 7 * 86400])->fetchAll() as $f) { @unlink(cheminFichier($f)); q('DELETE FROM fichiers WHERE id = ?', [$f['id']]); }
   q('DELETE FROM sessions WHERE expire < ?', [time()]); q('DELETE FROM invitations WHERE expire < ?', [time()]);
 }
 function cookie(string $jeton, int $fin): void {
