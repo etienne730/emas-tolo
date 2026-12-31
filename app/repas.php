@@ -16,6 +16,10 @@ function semaine(string $du): array {
   return ['personnes' => q('SELECT * FROM personnes ORDER BY id')->fetchAll(), 'plats' => q('SELECT * FROM plats WHERE date >= ? AND date < ?', $v)->fetchAll(),
     'presences' => q('SELECT * FROM presences WHERE date >= ? AND date < ?', $v)->fetchAll()];
 }
+function aTableTexte(string $d, string $s): string {
+  $n = array_column(q('SELECT etat, COUNT(*) AS n FROM presences WHERE date = ? AND service = ? GROUP BY etat', [$d, $s])->fetchAll(), 'n', 'etat');
+  return ($n['oui'] ?? 0) . ' à table' . (isset($n['peutetre']) ? ", {$n['peutetre']} peut-être" : '');
+}
 function idees(): array {
   $e = []; foreach (q('SELECT * FROM envies ORDER BY prenom')->fetchAll() as $x) $e[$x['idee_id']][] = $x['prenom'];
   return ['categories' => [...array_keys(IDEES), 'Nos idées'], 'idees' => array_map(fn($i) => $i + ['envies' => $e[$i['id']] ?? []], q('SELECT * FROM idees ORDER BY nom')->fetchAll())];
@@ -27,10 +31,15 @@ function apiRepas(string $c, array $moi): mixed {
   if ($c === 'PUT presence') {
     $o = corps(); $v = [dateOk($o['date'] ?? null), serviceOk($o['service'] ?? null), (int)texte($o['personne_id'] ?? '', 15)];
     if (!q('SELECT 1 FROM personnes WHERE id = ?', [$v[2]])->fetchColumn()) throw new Refus(404, 'Cette personne n\'est plus dans la liste');
-    $change = q(!empty($o['present']) ? 'INSERT OR IGNORE INTO presences VALUES (?, ?, ?)' : 'DELETE FROM presences WHERE date = ? AND service = ? AND personne_id = ?', $v)->rowCount();
-    if ($change && $v[0] === date('Y-m-d')) {
-      $nom = q('SELECT nom FROM personnes WHERE id = ?', [$v[2]])->fetchColumn(); $n = q('SELECT COUNT(*) FROM presences WHERE date = ? AND service = ?', [$v[0], $v[1]])->fetchColumn();
-      prevenir('presence', $moi, $nom . (!empty($o['present']) ? ' sera là ' : ' ne sera pas là ') . ($v[1] === 'midi' ? 'à midi' : 'ce soir'), "$n à table", '#/', "presence-{$v[1]}-{$v[2]}");
+    // Sans réponse, la ligne n'existe pas. « present » vient des téléphones restés sur l'ancienne version.
+    $e = array_key_exists('etat', $o) ? $o['etat'] : (!empty($o['present']) ? 'oui' : '');
+    if (!in_array($e, ['', 'oui', 'non', 'peutetre'], true)) throw new Refus(400, 'Réponse incorrecte');
+    $change = $e !== (string)q('SELECT etat FROM presences WHERE date = ? AND service = ? AND personne_id = ?', $v)->fetchColumn();
+    if ($e === '') q('DELETE FROM presences WHERE date = ? AND service = ? AND personne_id = ?', $v);
+    else q('INSERT INTO presences (date, service, personne_id, etat) VALUES (?, ?, ?, ?) ON CONFLICT(date, service, personne_id) DO UPDATE SET etat = excluded.etat', [...$v, $e]);
+    if ($change && $e !== '' && $v[0] === date('Y-m-d')) {
+      $nom = q('SELECT nom FROM personnes WHERE id = ?', [$v[2]])->fetchColumn();
+      prevenir('presence', $moi, $nom . ['oui' => ' sera là ', 'non' => ' ne sera pas là ', 'peutetre' => ' sera peut-être là '][$e] . ($v[1] === 'midi' ? 'à midi' : 'ce soir'), aTableTexte($v[0], $v[1]), '#/', "presence-{$v[1]}-{$v[2]}");
     }
     return (object)[];
   }
@@ -45,7 +54,7 @@ function apiRepas(string $c, array $moi): mixed {
   }
   if ($c === 'POST presences/reprendre') {
     $du = dateOk(corps()['du'] ?? null);
-    q("INSERT OR IGNORE INTO presences SELECT date(date, '+7 days'), service, personne_id FROM presences WHERE date >= ? AND date < ?", [plusJours($du, -7), $du]);
+    q("INSERT OR IGNORE INTO presences (date, service, personne_id, etat) SELECT date(date, '+7 days'), service, personne_id, etat FROM presences WHERE date >= ? AND date < ?", [plusJours($du, -7), $du]);
     return semaine($du);
   }
   if ($c === 'PUT personnes') {

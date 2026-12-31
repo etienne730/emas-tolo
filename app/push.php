@@ -69,8 +69,8 @@ function rappelDuJour(): array {
   regler('rappel_fait', $d);
   $l = [];
   foreach (['midi' => 'Midi', 'soir' => 'Soir'] as $s => $nom) {
-    $plat = q('SELECT plat FROM plats WHERE date = ? AND service = ?', [$d, $s])->fetchColumn(); $n = q('SELECT COUNT(*) FROM presences WHERE date = ? AND service = ?', [$d, $s])->fetchColumn();
-    $l[] = "$nom : " . ($plat ?: 'plat à choisir') . ", $n à table";
+    $plat = q('SELECT plat FROM plats WHERE date = ? AND service = ?', [$d, $s])->fetchColumn();
+    $l[] = "$nom : " . ($plat ?: 'plat à choisir') . ", " . aTableTexte($d, $s);
   }
   $a = array_filter(q('SELECT * FROM abonnements')->fetchAll(), fn($a) => in_array('rappel', explode(',', $a['choix']), true));
   return ['message' => 'Rappel envoyé', 'telephones' => pousser($a, ['titre' => 'Êtes-vous là aujourd\'hui ?', 'corps' => implode("\n", $l), 'page' => '#/', 'sujet' => 'rappel'])];

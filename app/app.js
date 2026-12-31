@@ -163,16 +163,38 @@ async function rafraichirPush() {
 if (pushPossible) navigator.serviceWorker.addEventListener('message', e => { if (/^#\//.test(e.data?.page || '')) { if (location.hash === e.data.page) vue(); else location.hash = e.data.page; } });
 
 // ---------- Mise à jour de l'application, réservée à la personne qui a le mot de passe des mises à jour
+const b64 = t => btoa(String.fromCharCode(...new Uint8Array(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const faceNom = /iPhone|iPad/.test(navigator.userAgent) ? 'Face ID' : 'le visage ou l\'empreinte';
+const facePossible = async () => { try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; } };
+const faceErreur = e => new Error(e.name === 'NotAllowedError' ? 'Vérification annulée. Réessayez.' : 'Ce téléphone n\'a pas accepté la vérification.');
+async function faceActiver(mdp) {
+  const { defi } = await api('POST', 'maj/defi'); let c;
+  try { c = await navigator.credentials.create({ publicKey: { challenge: cleBinaire(defi), rp: { name: "Ema's Tolo" }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Mises à jour', displayName: 'Mises à jour' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000 } }); } catch (e) { throw faceErreur(e); }
+  const cle = c.response.getPublicKey?.(); if (!cle) throw faceErreur({});
+  await api('PUT', 'maj/cle', { mdp, id: b64(c.rawId), cle: b64(cle), client: b64(c.response.clientDataJSON) }); localStorage.setItem('majCle', b64(c.rawId));
+}
+async function faceSigner(id) {
+  const { defi } = await api('POST', 'maj/defi'); let c;
+  try { c = await navigator.credentials.get({ publicKey: { challenge: cleBinaire(defi), allowCredentials: [{ type: 'public-key', id: cleBinaire(id) }], userVerification: 'required', timeout: 60000 } }); } catch (e) { throw faceErreur(e); }
+  return { id: b64(c.rawId), client: b64(c.response.clientDataJSON), auth: b64(c.response.authenticatorData), signature: b64(c.response.signature) };
+}
 async function montrerMaj() {
-  const m = await api('GET', 'maj'), z = $('#maj'); if (!z) return;
+  const [m, possible] = await Promise.all([api('GET', 'maj'), facePossible()]), z = $('#maj'); if (!z) return;
+  const id = localStorage.getItem('majCle'), face = possible && m.cles.includes(id);
   const etat = m.erreur ? `<p class="erreur">${esc(m.erreur)}</p>` : m.nouvelle ? `<p><b>Une nouvelle version est prête.</b></p>${m.nouvelle.nouveautes ? `<p class="petit nouveautes">${esc(m.nouvelle.nouveautes)}</p>` : ''}` : '<p>L\'application est à jour.</p>';
+  const formulaire = (f, texte, bouton, clair) => `<form id="${f}"><label for="${f}m">${texte}</label><input id="${f}m" type="password" autocomplete="off" required><button class="btn${clair ? ' clair' : ''}">${bouton}</button><p class="erreur" role="alert"></p></form>`;
+  const parMdp = formulaire('fv', 'Mot de passe des mises à jour', 'Mettre à jour', face);
   z.innerHTML = etat + `<p class="gris petit">Version ${m.version}</p>` + (m.libre
-    ? '<form id="fv"><label for="vm">Choisissez un mot de passe pour les mises à jour (10 caractères ou plus)</label><input id="vm" type="password" autocomplete="off" minlength="10" required><p class="gris petit">Gardez-le pour vous : il est différent de celui de la famille.</p><button class="btn">Enregistrer ce mot de passe</button><p class="erreur" role="alert"></p></form>'
-    : m.nouvelle && m.mdp ? '<form id="fv"><label for="vm">Mot de passe des mises à jour</label><input id="vm" type="password" autocomplete="off" required><button class="btn">Mettre à jour</button><p class="erreur" role="alert"></p></form>' : '');
-  if ($('#fv')) $('#fv').onsubmit = e => { e.preventDefault(); agir($('#fv .btn'), $('#fv .erreur'), async () => {
-    const mdp = $('#vm').value;
-    if (m.libre) { await api('PUT', 'maj', { mdp }); await montrerMaj(); return; }
-    await api('POST', 'maj', { mdp }); z.innerHTML = '<p><b>Mise à jour terminée.</b> L\'application redémarre…</p>'; setTimeout(() => location.reload(), 2500); }); };
+    ? '<form id="fl"><label for="flm">Choisissez un mot de passe pour les mises à jour (10 caractères ou plus)</label><input id="flm" type="password" autocomplete="off" minlength="10" required><p class="gris petit">Gardez-le pour vous : il est différent de celui de la famille.</p><button class="btn">Enregistrer ce mot de passe</button><p class="erreur" role="alert"></p></form>'
+    : !m.mdp ? '' : (m.nouvelle ? face ? `<button class="btn" type="button" id="face">Mettre à jour avec ${faceNom}</button><p class="erreur" id="facee" role="alert"></p><details><summary>Utiliser le mot de passe</summary>${parMdp}</details>` : parMdp : '')
+      + (face ? `<p class="gris petit">Ce téléphone utilise ${faceNom} pour les mises à jour.</p>` : possible ? `<details><summary>Utiliser ${faceNom} pour les mises à jour</summary>${formulaire('ff', 'Mot de passe des mises à jour, une dernière fois', 'Activer sur ce téléphone', true)}</details>` : ''));
+  const fini = () => { z.innerHTML = '<p><b>Mise à jour terminée.</b> L\'application redémarre…</p>'; setTimeout(() => location.reload(), 2500); };
+  const brancher = (f, action) => { if ($('#' + f)) $('#' + f).onsubmit = e => { e.preventDefault(); agir($(`#${f} .btn`), $(`#${f} .erreur`), () => action($(`#${f}m`).value)); }; };
+  brancher('fl', async mdp => { await api('PUT', 'maj', { mdp }); await montrerMaj(); });
+  brancher('fv', async mdp => { await api('POST', 'maj', { mdp }); fini(); });
+  brancher('ff', async mdp => { await faceActiver(mdp); await montrerMaj(); });
+  if ($('#face')) $('#face').onclick = () => agir($('#face'), $('#facee'), async () => { await api('POST', 'maj', { cle: await faceSigner(id) }); fini(); });
 }
 async function reglages(actuelle) {
   const [r, gens, agendas] = await Promise.all([api('GET', 'reglages'), api('GET', 'personnes'), api('GET', 'agendas')]); if (!actuelle()) return;
@@ -233,6 +255,9 @@ function brancherGens(fini) {
     const l = await api('PUT', 'personnes', { personnes: [...$app.querySelectorAll('#fg input')].map(i => ({ id: i.dataset.id, nom: i.value })) });
     $('#fg').outerHTML = formulaireGens(l); brancherGens(fini); ok = true; }).then(() => ok && fini()); };
 }
+// Présences : pas de ligne = pas encore répondu
+const ETATS = { oui: ['✓', 'Présent'], non: ['✗', 'Non présent'], peutetre: ['?', 'Peut-être'] }, SUITE = { '': 'oui', oui: 'non', non: 'peutetre', peutetre: '' };
+function marquer(b, etat) { b.dataset.etat = etat; b.querySelector('i').textContent = etat ? ETATS[etat][0] + ' ' : ''; b.setAttribute('aria-label', `${b.dataset.nom} : ${etat ? ETATS[etat][1] : 'pas encore répondu'}`); }
 async function repas(actuelle) {
   const du = ajouterJours(auj(), decalage * 7), s = await api('GET', 'repas?du=' + du); if (!actuelle()) return;
   if (!s.personnes.length) {
@@ -240,19 +265,22 @@ async function repas(actuelle) {
   }
   const cle = (...x) => x.join('|');
   const montrer = s => {
-    const la = new Set(s.presences.map(p => cle(p.date, p.service, p.personne_id))), plats = Object.fromEntries(s.plats.map(p => [cle(p.date, p.service), p.plat]));
+    const la = Object.fromEntries(s.presences.map(p => [cle(p.date, p.service, p.personne_id), p.etat])), plats = Object.fromEntries(s.plats.map(p => [cle(p.date, p.service), p.plat]));
     $app.innerHTML = `<div class="sem"><button class="btn clair" id="av" aria-label="7 jours avant">‹</button><span>${jour(du).slice(0, 5)} au ${jour(ajouterJours(du, 6)).slice(0, 5)}</span><button class="btn clair" id="ap" aria-label="7 jours après">›</button></div>
-      <p class="erreur" role="alert"></p>${[0, 1, 2, 3, 4, 5, 6].map(n => { const d = ajouterJours(du, n); return `<section class="jour"><h2>${nomJour(d)}</h2>${['midi', 'soir'].map(v => { const p = plats[cle(d, v)];
+      <p class="petit gris legende">Touchez un prénom pour changer : ${Object.entries(ETATS).map(([k, [i, t]]) => `<span data-etat="${k}">${i} ${t}</span>`).join(' ')}</p><p class="erreur" role="alert"></p>${[0, 1, 2, 3, 4, 5, 6].map(n => { const d = ajouterJours(du, n); return `<section class="jour"><h2>${nomJour(d)}</h2>${['midi', 'soir'].map(v => { const p = plats[cle(d, v)];
         return `<div class="service"><a href="#/plat/${d}/${v}"><b>${v === 'midi' ? 'Midi' : 'Soir'}</b><span class="${p ? '' : 'vide'}">${p ? esc(p) : 'Choisir un plat'}</span><small class="gris" data-n></small></a>
-        <div class="gens">${s.personnes.map(g => `<button type="button" data-k="${cle(d, v, g.id)}" aria-pressed="${la.has(cle(d, v, g.id))}">${esc(g.nom)}</button>`).join('')}</div></div>`; }).join('')}</section>`; }).join('')}
+        <div class="gens">${s.personnes.map(g => `<button type="button" data-k="${cle(d, v, g.id)}" data-nom="${esc(g.nom)}" data-etat="${la[cle(d, v, g.id)] || ''}"><i></i>${esc(g.nom)}</button>`).join('')}</div></div>`; }).join('')}</section>`; }).join('')}
       <button class="btn clair" id="rep">Reprendre les présences des 7 jours d'avant</button><a class="btn clair" href="#/idees">Voir les idées de repas</a>`;
-    const compter = () => $app.querySelectorAll('.service').forEach(x => { const n = x.querySelectorAll('[aria-pressed=true]').length; x.querySelector('[data-n]').textContent = n ? n + ' à table' : ''; });
+    const compter = () => $app.querySelectorAll('.service').forEach(x => { const n = x.querySelectorAll('[data-etat=oui]').length; x.querySelector('[data-n]').textContent = n ? n + ' à table' : ''; });
     compter();
-    $app.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
-      const [date, service, personne_id] = b.dataset.k.split('|'), present = b.getAttribute('aria-pressed') !== 'true';
-      b.setAttribute('aria-pressed', present); b.disabled = true; compter(); $('.erreur').textContent = '';
-      try { await api('PUT', 'presence', { date, service, personne_id, present }); }
-      catch (e) { b.setAttribute('aria-pressed', !present); if (actuelle()) { compter(); $('.erreur').textContent = e.message; scrollTo(0, 0); } } finally { b.disabled = false; }
+    $app.querySelectorAll('[data-k]').forEach(b => {
+      const [date, service, personne_id] = b.dataset.k.split('|'); let garde = b.dataset.etat, minuterie, file = Promise.resolve(); marquer(b, garde);
+      // On attend la fin des touches : seule la dernière réponse est envoyée
+      const envoyer = () => { clearTimeout(minuterie); minuterie = 0; document.removeEventListener('visibilitychange', envoyer); file = file.then(async () => {
+        const etat = b.dataset.etat; if (etat === garde) return;
+        try { await api('PUT', 'presence', { date, service, personne_id, etat }); garde = etat; }
+        catch (e) { if (!minuterie) marquer(b, garde); if (actuelle()) { compter(); $('.erreur').textContent = e.message; scrollTo(0, 0); } } }); return file; };
+      b.onclick = () => { marquer(b, SUITE[b.dataset.etat]); compter(); $('.erreur').textContent = ''; clearTimeout(minuterie); minuterie = setTimeout(envoyer, 700); document.addEventListener('visibilitychange', envoyer); };
     });
     $('#av').onclick = () => { decalage--; vue(); }; $('#ap').onclick = () => { decalage++; vue(); };
     $('#rep').onclick = () => agir($('#rep'), $('.erreur'), async () => { const x = await api('POST', 'presences/reprendre', { du }); if (actuelle()) { montrer(x); scrollTo(0, 0); } });
@@ -350,24 +378,25 @@ async function accueil(actuelle) {
   const d = auj(), s = await api('GET', 'repas?du=' + d); if (!actuelle()) return;
   if (!s.personnes.length) { $app.innerHTML = `<h1>Bienvenue ${esc(moi.prenom)}</h1><p>Pour commencer, qui mange à la maison ?</p>${formulaireGens([])}`; brancherGens(vue); return; }
   const mienne = s.personnes.find(p => p.nom.toLowerCase() === moi.prenom.toLowerCase());
-  const la = v => s.presences.filter(p => p.date === d && p.service === v).map(p => p.personne_id);
-  const table = v => { const n = s.personnes.filter(p => la(v).includes(p.id)).map(p => esc(p.nom)); return n.length ? `${n.length} à table : ${n.join(', ')}` : 'Personne d\'inscrit'; };
+  const reponse = (v, id) => s.presences.find(p => p.date === d && p.service === v && p.personne_id === id)?.etat || '';
+  const table = v => { const l = e => s.personnes.filter(p => reponse(v, p.id) === e).map(p => esc(p.nom)), o = l('oui'), t = l('peutetre'), n = l('non');
+    return [o.length ? `${o.length} à table : ${o.join(', ')}` : 'Personne d\'inscrit', t.length && `Peut-être : ${t.join(', ')}`, n.length && `Non présent : ${n.join(', ')}`].filter(Boolean).join('<br>'); };
   $app.innerHTML = `<h1>Bonjour ${esc(moi.prenom)}</h1><p class="gris date">${jourLong(d)}</p><button class="btn table" type="button" id="table">À table !</button><p class="petit gris" id="appel" role="status">Prévient tous les téléphones que le repas est prêt.</p><p class="erreur" role="alert"></p>
     <section class="jour"><h2>À table aujourd'hui</h2>${['midi', 'soir'].map(v => { const p = s.plats.find(x => x.date === d && x.service === v)?.plat;
       return `<div class="service"><a href="#/plat/${d}/${v}"><b>${v === 'midi' ? 'Midi' : 'Soir'}</b><span class="${p ? '' : 'vide'}">${p ? esc(p) : 'Choisir un plat'}</span></a>
-      <p class="petit gris" data-t="${v}">${table(v)}</p>${mienne ? `<div class="gens"><button type="button" data-v="${v}" aria-pressed="${la(v).includes(mienne.id)}">Je suis là</button></div>` : ''}</div>`; }).join('')}</section>
+      <p class="petit gris" data-t="${v}">${table(v)}</p>${mienne ? `<div class="gens">${Object.entries(ETATS).map(([k, [i, t]]) => `<button type="button" data-v="${v}" data-r="${k}" data-etat="${reponse(v, mienne.id) === k ? k : ''}" aria-pressed="${reponse(v, mienne.id) === k}">${i} ${t}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</section>
     <section class="jour"><h2>Prochains rendez-vous</h2><div id="rdv"><p class="service gris">Lecture des agendas…</p></div></section>
     <a class="btn" href="#/repas">Planning des repas</a><a class="btn clair" href="#/ajouter">Ajouter un ticket</a>`;
   $('#table').onclick = () => agir($('#table'), $('.erreur'), async () => {
     const x = await api('POST', 'table'); if ($('#appel')) $('#appel').textContent = `C'est parti : ${x.telephones} téléphone${x.telephones > 1 ? 's' : ''} prévenu${x.telephones > 1 ? 's' : ''}.`; });
   $app.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => {
-    const service = b.dataset.v, present = b.getAttribute('aria-pressed') !== 'true'; b.disabled = true; $('.erreur').textContent = '';
+    const service = b.dataset.v, etat = b.dataset.etat ? '' : b.dataset.r, freres = [...$app.querySelectorAll(`[data-v=${service}]`)]; freres.forEach(x => x.disabled = true); $('.erreur').textContent = '';
     try {
-      await api('PUT', 'presence', { date: d, service, personne_id: mienne.id, present });
+      await api('PUT', 'presence', { date: d, service, personne_id: mienne.id, etat });
       s.presences = s.presences.filter(p => !(p.date === d && p.service === service && p.personne_id === mienne.id));
-      if (present) s.presences.push({ date: d, service, personne_id: mienne.id });
-      if (actuelle()) { b.setAttribute('aria-pressed', present); $(`[data-t=${service}]`).textContent = ''; $(`[data-t=${service}]`).innerHTML = table(service); }
-    } catch (e) { if (actuelle()) $('.erreur').textContent = e.message; } finally { b.disabled = false; }
+      if (etat) s.presences.push({ date: d, service, personne_id: mienne.id, etat });
+      if (actuelle()) { freres.forEach(x => { x.dataset.etat = x.dataset.r === etat ? etat : ''; x.setAttribute('aria-pressed', x.dataset.r === etat); }); $(`[data-t=${service}]`).innerHTML = table(service); }
+    } catch (e) { if (actuelle()) $('.erreur').textContent = e.message; } finally { freres.forEach(x => x.disabled = false); }
   });
   // Les agendas peuvent être lents : le reste de la page n'attend pas
   evenements().then(x => { if (!actuelle()) return;

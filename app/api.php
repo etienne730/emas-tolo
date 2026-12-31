@@ -192,7 +192,7 @@ $copieDemandee = false;
 function aCopier(bool $maintenant = true): void { global $copieDemandee; if ($maintenant || time() - (int)param('kdrive_essai') > 600) $copieDemandee = true; }
 try {
   foreach (['pdo_sqlite', 'curl', 'mbstring'] as $x) if (!extension_loaded($x)) throw new Refus(500, "Extension PHP manquante chez l'hébergeur : $x");
-  foreach (['kdrive', 'repas', 'agenda', 'push', 'maj'] as $x) require __DIR__ . "/$x.php";
+  foreach (['kdrive', 'repas', 'agenda', 'push', 'cle', 'maj'] as $x) require __DIR__ . "/$x.php";
   $data = dossierDonnees();
   $db = new PDO("sqlite:$data/famille.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_TIMEOUT => 10]);
   $db->exec('PRAGMA foreign_keys = ON');
@@ -230,6 +230,12 @@ try {
   if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 5) transaction(function () use ($db) {
     if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 5) return;
     $db->exec("UPDATE abonnements SET choix = CASE WHEN choix = '' THEN 'table' ELSE 'table,' || choix END; PRAGMA user_version = 5");
+  });
+  if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 6) transaction(function () use ($db) {
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() >= 6) return;
+    $db->exec("ALTER TABLE presences ADD COLUMN etat TEXT NOT NULL DEFAULT 'oui';
+      CREATE TABLE cles (id TEXT PRIMARY KEY, pem TEXT NOT NULL, quand INTEGER NOT NULL);
+      CREATE TABLE defis (jeton TEXT PRIMARY KEY REFERENCES sessions(jeton) ON DELETE CASCADE, defi TEXT NOT NULL, quand INTEGER NOT NULL); PRAGMA user_version = 6");
   });
   $o = api();
   if ($o !== null) repondre($o);
