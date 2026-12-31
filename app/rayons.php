@@ -30,9 +30,9 @@ function detailTickets(string $du, string $au): array {
   return $t;
 }
 // fichiers.lu : 0 à lire, 1 lu, sinon l'heure où une lecture a commencé (abandonnée après cinq minutes)
-function photosALire(?string $mois = null): array {
-  return q("SELECT t.id, GROUP_CONCAT(f.id) AS fichiers FROM tickets t JOIN fichiers f ON f.ticket_id = t.id WHERE t.categorie = 'Nourriture' AND (? IS NULL OR substr(t.date, 1, 7) = ?) AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.ticket_id = t.id)
-    GROUP BY t.id HAVING MAX(f.lu = 1 OR f.lu > ?) = 0 ORDER BY t.date DESC, t.id DESC", [$mois, $mois, time() - 300])->fetchAll();
+function photosALire(): array {
+  return q("SELECT t.id, GROUP_CONCAT(f.id) AS fichiers FROM tickets t JOIN fichiers f ON f.ticket_id = t.id WHERE t.categorie = 'Nourriture' AND NOT EXISTS (SELECT 1 FROM articles a WHERE a.ticket_id = t.id)
+    GROUP BY t.id HAVING MAX(f.lu = 1 OR f.lu > ?) = 0 ORDER BY t.date DESC, t.id DESC", [time() - 300])->fetchAll();
 }
 function nomsATrier(): array { return q('SELECT MIN(a.nom) AS nom, a.cle FROM articles a LEFT JOIN rayons r ON r.cle = a.cle WHERE r.cle IS NULL GROUP BY a.cle ORDER BY a.cle')->fetchAll(); }
 function rayons(string $mois): array {
@@ -47,7 +47,7 @@ function rayons(string $mois): array {
   }
   $rond = fn($x) => ['mois' => round($x['mois'], 2), 'an' => round($x['an'], 2)] + $x; usort($art, fn($a, $b) => $b['an'] <=> $a['an']);
   $ordre = array_flip([...array_keys(RAYONS), '']); uksort($g, fn($a, $b) => $ordre[$a] <=> $ordre[$b]);
-  return ['mois' => $mois, 'noms' => RAYONS, 'genres' => array_map($rond, array_values($g)), 'sans' => $rond($sans), 'articles' => array_map($rond, $art), 'atrier' => count(nomsATrier()), 'photos' => count(photosALire()), 'photosMois' => count(photosALire($mois))];
+  return ['mois' => $mois, 'noms' => RAYONS, 'genres' => array_map($rond, array_values($g)), 'sans' => $rond($sans), 'articles' => array_map($rond, $art), 'atrier' => count(nomsATrier()), 'photos' => count(photosALire())];
 }
 // Un pas à la fois : le téléphone rappelle jusqu'à ce qu'il ne reste rien
 function trierArticles(): void {
@@ -60,10 +60,10 @@ function trierArticles(): void {
   if (count($ou) < count($l) / 2) throw new Refus(502, 'L\'IA n\'a pas réussi à trier. Réessayez dans un moment');
   transaction(function () use ($l, $ou) { foreach ($l as $i => $x) q('INSERT OR IGNORE INTO rayons (cle, rayon) VALUES (?, ?)', [$x['cle'], $ou[$i] ?? 'autre']); });
 }
-function lirePhoto(?string $mois): void {
+function lirePhoto(): void {
   // Réservée avant la lecture : si le téléphone perd le réseau et rappelle, la même photo n'est pas payée deux fois
-  $ids = transaction(function () use ($mois) {
-    $t = photosALire($mois)[0] ?? null; $ids = $t ? array_map('intval', explode(',', $t['fichiers'])) : [];
+  $ids = transaction(function () {
+    $t = photosALire()[0] ?? null; $ids = $t ? array_map('intval', explode(',', $t['fichiers'])) : [];
     foreach ($ids as $i) q('UPDATE fichiers SET lu = ? WHERE id = ?', [time(), $i]); return $ids;
   });
   if (!$ids) return; $fin = 0;
@@ -74,8 +74,8 @@ function lirePhoto(?string $mois): void {
 function apiRayons(string $c, array $moi): mixed {
   if ($c === 'GET rayons') return rayons(moisOk($_GET['mois'] ?? date('Y-m')));
   if ($c === 'POST rayons/trier') {
-    $o = corps(); $m = isset($o['mois']) ? moisOk($o['mois']) : null; if (!empty($o['photos'])) lirePhoto($m); else trierArticles();
-    return ['atrier' => count(nomsATrier()), 'photos' => count(photosALire($m))];
+    if (!empty(corps()['photos'])) lirePhoto(); else trierArticles();
+    return ['atrier' => count(nomsATrier()), 'photos' => count(photosALire())];
   }
   if ($c === 'PUT rayons') {
     $o = corps(); $k = mb_strtolower(texte($o['cle'] ?? '', 100)); $r = $o['rayon'] ?? '';
