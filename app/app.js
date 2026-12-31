@@ -67,14 +67,14 @@ async function budget(actuelle) {
 }
 async function importer(actuelle) {
   const X = await import('./excel.js'); if (!actuelle()) return;
-  $app.innerHTML = `<h1>Importer un fichier</h1><p>Un tableau Excel (.xlsx) ou CSV, avec un ticket par ligne : la date, le prix et, si possible, le magasin.</p>
+  $app.innerHTML = `<h1>Importer un fichier</h1><p>Un tableau Excel (.xlsx) ou CSV, avec un ticket par ligne : la date, le prix et, si possible, le magasin. Le fichier CSV de votre compte Migros marche aussi.</p>
     <label class="btn">Choisir le fichier<input type="file" id="fi" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><p class="erreur" id="ei" role="alert"></p><div id="apercu"></div><a class="btn danger" href="#/budget">Annuler</a>`;
   $('#fi').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('#ei').textContent = ''; $('#apercu').innerHTML = '<p class="gris">Lecture du fichier…</p>';
     try { const feuilles = await X.lireFichier(f); if (actuelle()) choisir(feuilles, 0); } catch (err) { if (actuelle()) { $('#apercu').innerHTML = ''; $('#ei').textContent = err.message; } } };
   const ROLES = { date: 'Date', montant: 'Prix', magasin: 'Magasin', objet: 'Achat', categorie: 'Catégorie' };
   const choisir = (feuilles, n) => {
     const f = feuilles[n], d = X.deviner(f); let defaut = 'Nourriture';
-    $('#apercu').innerHTML = `${feuilles.length > 1 ? `<label for="fe">Feuille</label><select id="fe">${feuilles.map((x, i) => `<option value="${i}" ${i === n ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select>` : ''}
+    $('#apercu').innerHTML = `${f.note ? `<p class="bandeau">${esc(f.note)}</p>` : ''}${feuilles.length > 1 ? `<label for="fe">Feuille</label><select id="fe">${feuilles.map((x, i) => `<option value="${i}" ${i === n ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select>` : ''}
       <details ${d.col.date === undefined || d.col.montant === undefined ? 'open' : ''}><summary>Vérifier les colonnes</summary><div class="deux">${Object.entries(ROLES).map(([k, t]) => `<div><label for="c-${k}">${t}</label><select id="c-${k}" data-c="${k}"><option value="">Aucune</option>${d.noms.map((x, i) => `<option value="${i}" ${d.col[k] === i ? 'selected' : ''}>${esc(x.slice(0, 40))}</option>`).join('')}</select></div>`).join('')}</div></details>
       <label for="cd">Catégorie, si le fichier n'en donne pas</label><select id="cd">${moi.categories.map(c => `<option>${esc(c)}</option>`).join('')}</select><div id="res"></div>`;
     if ($('#fe')) $('#fe').onchange = e => choisir(feuilles, +e.target.value);

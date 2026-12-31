@@ -38,11 +38,21 @@ function csv(tampon) {
   if (c || l.length) { l.push(c.replace(/\r$/, '')); lignes.push(l); }
   return [{ nom: 'CSV', lignes, decal: 0 }];
 }
+// Export du compte Migros : une ligne par article. On rassemble les articles de chaque passage en caisse.
+function migros(feuille) {
+  const i = Object.fromEntries((feuille.lignes[0] || []).map((c, n) => [String(c).trim(), n])), C = ['Datum', 'Zeit', 'Filiale', 'Kassennummer', 'Transaktionsnummer'];
+  if (![...C, 'Umsatz'].every(c => c in i)) return feuille;
+  const tickets = new Map();
+  for (const l of feuille.lignes.slice(1)) { if (!l.some(c => c !== '')) continue; const k = C.map(c => l[i[c]]).join('|'), t = tickets.get(k) || { date: l[i.Datum], lieu: String(l[i.Filiale]).trim(), ct: 0 }, m = enMontant(l[i.Umsatz]); t.ct = m === null ? NaN : t.ct + Math.round(m * 100); tickets.set(k, t); }
+  // La caisse arrondit aux 5 centimes inférieurs
+  return { nom: 'Migros', decal: 0, note: `Fichier Migros reconnu : ${tickets.size} ticket${tickets.size > 1 ? 's' : ''} retrouvé${tickets.size > 1 ? 's' : ''}.`,
+    lignes: [['Date', 'Magasin', 'Libellé', 'Prix'], ...[...tickets.values()].map(t => [t.date, 'Migros', `Courses, ${t.lieu}`, isNaN(t.ct) ? '' : Math.floor(t.ct / 5) * 5 / 100])] };
+}
 export async function lireFichier(f) {
   if (f.size > 15 * 1048576) throw new Error('Fichier trop lourd (15 Mo au maximum).');
   const b = await f.arrayBuffer(), o = new Uint8Array(b);
   if (o[0] === 0xd0 && o[1] === 0xcf) throw new Error('Ce fichier est à l\'ancien format Excel, ou protégé par un mot de passe. Enregistrez-le en « .xlsx ».');
-  const r = o[0] === 0x50 && o[1] === 0x4b ? await xlsx(b) : csv(b);
+  const r = o[0] === 0x50 && o[1] === 0x4b ? (await xlsx(b)).map(migros) : csv(b).map(migros);
   if (!r.some(x => x.lignes.length)) throw new Error('Ce fichier est vide.'); return r;
 }
 const deux = n => String(n).padStart(2, '0');

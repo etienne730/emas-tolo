@@ -101,7 +101,7 @@ async function enregistrerTout() {
 export async function page(actuelle) {
   const t = await api('GET', 'tickets'); if (!actuelle()) return; connus = new Set(t.map(cle).filter(Boolean));
   $app.innerHTML = `<h1>Plusieurs tickets</h1>${moi.ia ? '' : '<p class="bandeau">Il faut d\'abord une clé IA. Ajoutez-la dans Réglages, « Lecture des tickets par l\'IA ».</p><a class="btn" href="#/reglages">Ouvrir Réglages</a>'}
-    <div id="choix"><p>Choisissez beaucoup de photos d'un coup. <b>Une photo = un ticket.</b></p><label class="btn">Choisir les photos<input type="file" id="ph" accept="image/*,application/pdf" multiple></label></div><p class="erreur" id="manque" role="status"></p>
+    <div id="choix"><p>Choisissez beaucoup de photos d'un coup. <b>Une photo = un ticket.</b></p><p class="petit gris">Un PDF avec les tickets de toute l'année ne marche pas ici. Pour Migros, <a href="#/importer">importez le fichier CSV</a> de votre compte.</p><label class="btn">Choisir les photos<input type="file" id="ph" accept="image/*,application/pdf" multiple></label></div><p class="erreur" id="manque" role="status"></p>
     <section class="jour somme" id="etat" hidden></section><p id="fini" role="status"></p><div id="lot"><h2 id="ta" hidden></h2><div class="tk" id="averif"></div><h2 id="tp" hidden></h2><div class="tk" id="prets"></div></div>
     <p id="somme"></p><p class="petit gris" id="hors" hidden>Les achats qui ne sont pas de la nourriture reçoivent 2 ans de garantie. Vous pourrez la changer dans chaque ticket.</p>
     <button class="btn" type="button" id="tout" hidden></button><p class="erreur" id="et" role="alert"></p><a class="btn clair" href="#/budget">Retour au budget</a>`;
