@@ -42,11 +42,58 @@ function entrer() {
   $('form').onsubmit = e => { e.preventDefault(); agir($('.btn'), $('.erreur'), async () => { moi = await api('POST', 'entrer', { prenom: $('#prenom').value, mdp: $('#mdp').value }); vue(); }); };
 }
 
+const ongletsTickets = k => `<nav class="onglets" aria-label="Genre de tickets"><a href="#/budget" ${k === 'budget' ? 'aria-current="page"' : ''}>Nourriture</a><a href="#/tickets" ${k === 'tickets' ? 'aria-current="page"' : ''}>Achats et garanties</a></nav>`;
+const nomMois = m => new Date(m + '-15T12:00:00').toLocaleDateString('fr-CH', { month: 'long', year: 'numeric' });
+const autreMois = (m, n) => { const d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+let moisBudget = '';
+async function budget(actuelle) {
+  const ici = auj().slice(0, 7), mois = moisBudget || ici, b = await api('GET', 'budget?mois=' + mois); if (!actuelle()) return;
+  const m = b.historique.find(x => x.mois === mois) || { total: 0, nombre: 0 }, reste = b.objectif === null ? null : b.objectif - m.total, sans = b.tickets.filter(t => t.montant === null).length;
+  const parMagasin = {}; for (const t of b.tickets) { const k = t.magasin.trim() || 'Sans magasin', c = k.toLowerCase(), x = parMagasin[c] ||= { nom: k, n: 0, total: 0 }; x.n++; x.total += t.montant || 0; }
+  const finis = b.historique.filter(x => x.mois < ici), somme = b.historique.reduce((n, x) => n + x.total, 0);
+  const table = (titres, lignes, pied = '') => `<table><thead><tr>${titres.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${lignes}</tbody>${pied && `<tfoot>${pied}</tfoot>`}</table>`, nb = n => n.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  $app.innerHTML = `${ongletsTickets('budget')}<div class="sem"><button class="btn clair" id="av" aria-label="Mois d'avant">‹</button><span class="date">${nomMois(mois)}</span><button class="btn clair" id="ap" aria-label="Mois d'après" ${mois >= ici ? 'disabled' : ''}>›</button></div>
+    <section class="jour somme"><p class="gris">Nourriture ce mois</p><p class="total">${chf(m.total)}</p>${b.objectif === null ? '' : `<progress max="${b.objectif}" value="${Math.min(m.total, b.objectif)}" class="${reste < 0 ? 'trop' : ''}">${Math.round(m.total / b.objectif * 100)} %</progress>
+      <p class="${reste < 0 ? 'erreur' : ''}">${reste < 0 ? `Dépassé de ${chf(-reste)}` : `Reste ${chf(reste)}`} <span class="gris">sur ${chf(b.objectif)}</span></p>`}${sans ? `<p class="petit gris">${sans} ticket${sans > 1 ? 's' : ''} sans prix, pas compté${sans > 1 ? 's' : ''}.</p>` : ''}
+      <details><summary>${b.objectif === null ? 'Fixer un budget par mois' : 'Changer le budget'}</summary><form id="fb"><label for="ob">Budget par mois (CHF)</label><input id="ob" inputmode="decimal" placeholder="ex. 1200" value="${b.objectif ?? ''}"><p class="gris petit">Videz la case pour ne plus avoir de budget.</p><button class="btn">Enregistrer</button><p class="erreur" role="alert"></p></form></details></section>
+    ${b.tickets.length ? `<section class="jour"><h2>Par magasin</h2>${table(['Magasin', 'Tickets', 'CHF'], Object.values(parMagasin).sort((x, y) => y.total - x.total).map(x => `<tr><th scope="row">${esc(x.nom)}</th><td>${x.n}</td><td>${nb(x.total)}</td></tr>`).join(''))}</section>` : ''}
+    ${b.historique.length ? `<section class="jour"><h2>Mois par mois</h2>${table(['Mois', 'Tickets', 'CHF'], b.historique.map(x => `<tr ${x.mois === mois ? 'class="ici"' : ''}><th scope="row"><button type="button" data-m="${x.mois}">${nomMois(x.mois)}</button></th><td>${x.nombre}</td><td class="${b.objectif !== null && x.total > b.objectif ? 'trop' : ''}">${nb(x.total)}</td></tr>`).join(''),
+      `<tr><th scope="row">Total</th><td>${b.historique.reduce((n, x) => n + x.nombre, 0)}</td><td>${nb(somme)}</td></tr>${finis.length ? `<tr><th scope="row" colspan="2">Moyenne par mois terminé</th><td>${nb(finis.reduce((n, x) => n + x.total, 0) / finis.length)}</td></tr>` : ''}`)}</section>` : ''}
+    <h2>Tickets du mois</h2>${b.tickets.length ? `<ul class="liste simple">${b.tickets.map(t => `<li><a href="#/t/${t.id}"><span><b>${esc(t.magasin || t.objet)}</b><span class="petit gris">${jour(t.date)}${t.magasin && t.objet !== 'Courses' ? ', ' + esc(t.objet) : ''}</span></span><span class="prix petit">${chf(t.montant) || 'sans prix'}</span></a></li>`).join('')}</ul>` : '<p class="gris">Aucun ticket de nourriture ce mois.</p>'}
+    <a class="btn clair" href="#/importer">Importer un fichier Excel</a><a class="btn ajout" href="#/ajouter/nourriture">Ajouter un ticket de courses</a>`;
+  const aller = x => { moisBudget = x === ici ? '' : x; vue(); };
+  $('#av').onclick = () => aller(autreMois(mois, -1)); $('#ap').onclick = () => aller(autreMois(mois, 1)); $app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => aller(x.dataset.m));
+  $('#fb').onsubmit = e => { e.preventDefault(); agir($('#fb .btn'), $('#fb .erreur'), async () => { await api('PUT', 'budget', { objectif: $('#ob').value.replace(/['’\s]/g, '').replace(',', '.') }); vue(); }); };
+}
+async function importer(actuelle) {
+  const X = await import('./excel.js'); if (!actuelle()) return;
+  $app.innerHTML = `<h1>Importer un fichier</h1><p>Un tableau Excel (.xlsx) ou CSV, avec un ticket par ligne : la date, le prix et, si possible, le magasin.</p>
+    <label class="btn">Choisir le fichier<input type="file" id="fi" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><p class="erreur" id="ei" role="alert"></p><div id="apercu"></div><a class="btn danger" href="#/budget">Annuler</a>`;
+  $('#fi').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('#ei').textContent = ''; $('#apercu').innerHTML = '<p class="gris">Lecture du fichier…</p>';
+    try { const feuilles = await X.lireFichier(f); if (actuelle()) choisir(feuilles, 0); } catch (err) { if (actuelle()) { $('#apercu').innerHTML = ''; $('#ei').textContent = err.message; } } };
+  const ROLES = { date: 'Date', montant: 'Prix', magasin: 'Magasin', objet: 'Achat', categorie: 'Catégorie' };
+  const choisir = (feuilles, n) => {
+    const f = feuilles[n], d = X.deviner(f); let defaut = 'Nourriture';
+    $('#apercu').innerHTML = `${feuilles.length > 1 ? `<label for="fe">Feuille</label><select id="fe">${feuilles.map((x, i) => `<option value="${i}" ${i === n ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select>` : ''}
+      <details ${d.col.date === undefined || d.col.montant === undefined ? 'open' : ''}><summary>Vérifier les colonnes</summary><div class="deux">${Object.entries(ROLES).map(([k, t]) => `<div><label for="c-${k}">${t}</label><select id="c-${k}" data-c="${k}"><option value="">Aucune</option>${d.noms.map((x, i) => `<option value="${i}" ${d.col[k] === i ? 'selected' : ''}>${esc(x.slice(0, 40))}</option>`).join('')}</select></div>`).join('')}</div></details>
+      <label for="cd">Catégorie, si le fichier n'en donne pas</label><select id="cd">${moi.categories.map(c => `<option>${esc(c)}</option>`).join('')}</select><div id="res"></div>`;
+    if ($('#fe')) $('#fe').onchange = e => choisir(feuilles, +e.target.value);
+    const montrer = () => {
+      const { ok, ignores } = X.convertir(f, d.entete, d.col, moi.categories, defaut), manque = d.col.date === undefined || d.col.montant === undefined;
+      $('#res').innerHTML = `${manque ? '<p class="erreur">Indiquez les colonnes de la date et du prix.</p>' : ''}${ok.length ? `<h2>${ok.length} ticket${ok.length > 1 ? 's' : ''}, ${chf(ok.reduce((s, x) => s + x.montant, 0))}</h2><section class="jour"><table><thead><tr><th scope="col">Date</th><th scope="col">Magasin</th><th scope="col">CHF</th></tr></thead><tbody>${ok.slice(0, 6).map(x => `<tr><td>${jour(x.date)}</td><td>${esc(x.magasin || x.objet || x.categorie)}</td><td>${x.montant.toFixed(2)}</td></tr>`).join('')}</tbody></table></section>${ok.length > 6 ? `<p class="petit gris">Et ${ok.length - 6} autres.</p>` : ''}` : manque ? '' : '<p class="gris">Aucun ticket trouvé dans cette feuille.</p>'}
+        ${ignores ? `<p class="petit gris">${ignores} ligne${ignores > 1 ? 's' : ''} sans date ou sans prix, ou avec un prix négatif : ignorée${ignores > 1 ? 's' : ''}.</p>` : ''}${ok.length ? '<button class="btn" type="button" id="go">Importer ces tickets</button><p class="erreur" id="eg" role="alert"></p>' : ''}`;
+      if ($('#go')) $('#go').onclick = () => agir($('#go'), $('#eg'), async () => { const r = await api('POST', 'tickets/importer', { lignes: ok }); if (!actuelle()) return;
+        moisBudget = ok.map(x => x.date.slice(0, 7)).filter(x => x <= auj().slice(0, 7)).sort().pop() || ''; $app.innerHTML = `<h1>Import terminé</h1><p>${r.ajoutes} ticket${r.ajoutes > 1 ? 's' : ''} ajouté${r.ajoutes > 1 ? 's' : ''}.${r.deja ? ` ${r.deja} étai${r.deja > 1 ? 'en' : ''}t déjà là.` : ''}</p><a class="btn" href="#/budget">Voir le budget</a>`; });
+    };
+    $app.querySelectorAll('[data-c]').forEach(c => c.onchange = () => { if (c.value === '') delete d.col[c.dataset.c]; else d.col[c.dataset.c] = +c.value; montrer(); });
+    $('#cd').onchange = e => { defaut = e.target.value; montrer(); }; montrer();
+  };
+}
 async function tickets(actuelle) {
-  const liste = await api('GET', 'tickets'); if (!actuelle()) return;
+  const liste = (await api('GET', 'tickets')).filter(t => t.categorie !== 'Nourriture'); if (!actuelle()) return;
   const bientot = liste.filter(t => etat(t).k === 'bientot').length;
   const F = { tous: 'Tous', garantie: 'Sous garantie', bientot: 'Finit bientôt', finie: 'Garantie finie' };
-  $app.innerHTML = `${bientot ? `<p class="bandeau">${bientot === 1 ? 'Une garantie finit' : bientot + ' garanties finissent'} dans les 60 prochains jours.</p>` : ''}
+  $app.innerHTML = `${ongletsTickets('tickets')}${bientot ? `<p class="bandeau">${bientot === 1 ? 'Une garantie finit' : bientot + ' garanties finissent'} dans les 60 prochains jours.</p>` : ''}
     <input type="search" id="q" aria-label="Rechercher" placeholder="Rechercher un achat, un magasin…" value="${esc(recherche)}">
     <div class="filtres">${Object.entries(F).map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${k === filtre}">${t}</button>`).join('')}</div>
     <div id="l"></div><a class="btn ajout" href="#/ajouter">Ajouter un ticket</a>`;
@@ -82,8 +129,8 @@ async function preparer(f) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-async function formulaire(actuelle, id) {
-  const t = id ? await api('GET', 'tickets/' + id) : { objet: '', magasin: '', date: auj(), montant: null, garantie_mois: 24, categorie: 'Autre', note: '', fichiers: [] };
+async function formulaire(actuelle, id, courses) {
+  const t = id ? await api('GET', 'tickets/' + id) : { objet: courses ? 'Courses' : '', magasin: '', date: auj(), montant: null, garantie_mois: courses ? 0 : 24, categorie: courses ? 'Nourriture' : 'Autre', note: '', fichiers: [] };
   if (!actuelle()) return;
   const pages = [...t.fichiers], durees = { 0: 'Pas de garantie', 6: '6 mois', 12: '1 an', 24: '2 ans', 36: '3 ans', 60: '5 ans', 120: '10 ans' };
   if (!durees[t.garantie_mois]) durees[t.garantie_mois] = t.garantie_mois + ' mois';
@@ -91,37 +138,56 @@ async function formulaire(actuelle, id) {
     <div class="pages"></div>
     <div class="deux"><label class="btn">Photographier<input type="file" accept="image/*" capture="environment"></label>
     <label class="btn clair">Photo ou PDF<input type="file" accept="image/*,application/pdf" multiple></label></div>
-    <p class="gris petit">Ticket, carte de garantie, facture : ajoutez autant de pages que nécessaire.</p><p class="erreur" id="e1" role="alert"></p>
+    <p class="gris petit">Ticket, carte de garantie, facture : ajoutez autant de pages que nécessaire.</p><p class="lecture petit" id="lu" role="status"></p>${moi.ia ? '<button class="btn clair" type="button" id="lire" hidden>Lire le ticket avec l\'IA</button>' : ''}<p class="erreur" id="e1" role="alert"></p>
     <label for="objet">Qu'avez-vous acheté ?</label><input id="objet" maxlength="120" required placeholder="ex. Machine à laver" value="${esc(t.objet)}">
     <label for="magasin">Magasin</label><input id="magasin" maxlength="80" placeholder="ex. Fust" value="${esc(t.magasin)}">
     <div class="deux"><div><label for="date">Date d'achat</label><input type="date" id="date" required value="${t.date}"></div>
     <div><label for="montant">Prix (CHF)</label><input id="montant" inputmode="decimal" placeholder="0.00" value="${t.montant == null ? '' : t.montant.toFixed(2)}"></div></div>
-    <div class="deux"><div><label for="garantie">Garantie</label><select id="garantie">${Object.entries(durees).map(([m, n]) => `<option value="${m}" ${m == t.garantie_mois ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div class="deux"><div id="zg"><label for="garantie">Garantie</label><select id="garantie">${Object.entries(durees).map(([m, n]) => `<option value="${m}" ${m == t.garantie_mois ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     <div><label for="categorie">Catégorie</label><select id="categorie">${moi.categories.map(c => `<option ${c === t.categorie ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>
     <label for="note">Remarque</label><textarea id="note" maxlength="1000" placeholder="ex. numéro de série">${esc(t.note)}</textarea>
-    <button class="btn" id="ok">Enregistrer</button><p class="erreur" id="e2" role="alert"></p><a class="btn danger" href="#/${id ? 't/' + id : 'tickets'}">Annuler</a></form>`;
+    <button class="btn" id="ok">Enregistrer</button><p class="erreur" id="e2" role="alert"></p><a class="btn danger" href="#/${id ? 't/' + id : courses ? 'budget' : 'tickets'}">Annuler</a></form>`;
   const dessiner = () => { $('.pages').innerHTML = pages.map((f, i) => `<div>${f.type === 'application/pdf' ? '<span class="pdf">PDF</span>' : `<img src="api.php?r=fichiers/${f.id}" alt="Page ${i + 1}">`}<button type="button" data-i="${i}">Enlever</button></div>`).join('');
     $app.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { pages.splice(b.dataset.i, 1); dessiner(); }); };
   dessiner();
+  // La nourriture n'a pas de garantie
+  const selonCategorie = () => { const n = $('#categorie').value === 'Nourriture'; $('#zg').hidden = n; if (n && !$('#objet').value.trim()) $('#objet').value = 'Courses'; };
+  $('#categorie').onchange = () => { selonCategorie(); if (!$('#zg').hidden && $('#objet').value === 'Courses') $('#objet').value = ''; }; selonCategorie();
+  // L'IA remplit seulement les cases que la personne n'a pas touchées ; rien n'est enregistré sans elle
+  const touchees = new Set(id ? ['objet', 'magasin', 'date', 'montant', 'categorie', 'garantie'] : []); let lecture = 0;
+  $('form').addEventListener('input', e => touchees.add(e.target.id));
+  const lire = async force => {
+    if (!moi.ia || !pages.length) return; const n = ++lecture, lu = $('#lu'), b = $('#lire'); lu.className = 'lecture petit'; lu.textContent = 'Lecture du ticket par l\'IA…'; b.hidden = true;
+    try {
+      const x = await api('POST', 'lire', { fichiers: pages.map(f => f.id) }); if (!actuelle() || n !== lecture) return;
+      const poser = (k, v) => { if (v !== null && v !== '' && (force || !touchees.has(k))) { $('#' + k).value = v; return true; } };
+      const etranger = x.devise && x.devise !== 'CHF';
+      if (poser('categorie', x.categorie) && x.categorie !== 'Nourriture' && $('#objet').value === 'Courses' && !touchees.has('objet')) $('#objet').value = '';
+      poser('magasin', x.magasin); poser('date', x.date); poser('objet', x.objet); if (!etranger) poser('montant', x.montant === null ? '' : x.montant.toFixed(2)); selonCategorie();
+      const manque = [!x.magasin && 'le magasin', !x.date && 'la date', x.montant === null && 'le prix'].filter(Boolean);
+      lu.textContent = etranger && x.montant !== null ? `Ticket en ${x.devise} : ${x.montant.toFixed(2)}. Écrivez le prix en francs.` : manque.length ? `L'IA n'a pas trouvé ${manque.join(' ni ')}. Complétez les cases.` : 'Ticket lu. Vérifiez les cases avant d\'enregistrer.';
+    } catch (e) { if (actuelle() && n === lecture) { lu.className = 'erreur petit'; lu.textContent = e.message; } } finally { if (actuelle() && n === lecture) b.hidden = !pages.length; }
+  };
+  if ($('#lire')) { $('#lire').hidden = !pages.length; $('#lire').onclick = () => lire(true); }
   $app.querySelectorAll('input[type=file]').forEach(c => c.onchange = async () => {
     const choisis = [...c.files]; c.value = ''; const e1 = $('#e1'), ok = $('#ok'); e1.textContent = ''; ok.disabled = true; ok.textContent = 'Envoi de la photo…';
-    try { for (const f of choisis) { const envoye = await api('POST', 'fichiers', await preparer(f)); if (!actuelle()) return; pages.push(envoye); dessiner(); } }
+    try { for (const f of choisis) { const envoye = await api('POST', 'fichiers', await preparer(f)); if (!actuelle()) return; pages.push(envoye); dessiner(); } if (choisis.length && !id) lire(false); }
     catch (e) { e1.textContent = e.message; } finally { ok.disabled = false; ok.textContent = 'Enregistrer'; }
   });
   $('form').onsubmit = e => { e.preventDefault(); agir($('#ok'), $('#e2'), async () => {
     const r = await api(id ? 'PUT' : 'POST', 'tickets' + (id ? '/' + id : ''), { objet: $('#objet').value, magasin: $('#magasin').value, date: $('#date').value,
-      montant: $('#montant').value.replace(/['’\s]/g, '').replace(',', '.'), garantie_mois: $('#garantie').value, categorie: $('#categorie').value, note: $('#note').value, fichiers: pages.map(f => f.id) });
+      montant: $('#montant').value.replace(/['’\s]/g, '').replace(',', '.'), garantie_mois: $('#categorie').value === 'Nourriture' ? 0 : $('#garantie').value, categorie: $('#categorie').value, note: $('#note').value, fichiers: pages.map(f => f.id) });
     location.replace('#/t/' + r.id); }); };
 }
 
 async function detail(actuelle, id) {
-  const t = await api('GET', 'tickets/' + id); if (!actuelle()) return; const e = etat(t);
-  $app.innerHTML = `<h1>${esc(t.objet)}</h1><p class="etat ${e.cls}">${e.txt}</p>
+  const t = await api('GET', 'tickets/' + id); if (!actuelle()) return; const e = etat(t), nourriture = t.categorie === 'Nourriture';
+  $app.innerHTML = `<h1>${esc(t.objet)}</h1>${nourriture ? '' : `<p class="etat ${e.cls}">${e.txt}</p>`}
     <dl>${[['Magasin', t.magasin], ['Achat', jour(t.date)], ['Prix', chf(t.montant)], ['Catégorie', t.categorie], ['Ajouté par', t.auteur], ['Remarque', t.note]].filter(x => x[1]).map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
     ${t.fichiers.map((f, i) => f.type === 'application/pdf' ? `<a class="btn clair" href="api.php?r=fichiers/${f.id}" target="_blank">Ouvrir le PDF</a>` : `<a href="api.php?r=fichiers/${f.id}" target="_blank"><img class="photo" src="api.php?r=fichiers/${f.id}" alt="Page ${i + 1}"></a>`).join('') || '<p class="gris">Aucune photo.</p>'}
     <a class="btn" href="#/t/${id}/modifier">Modifier</a><button class="btn danger" id="sup">Supprimer</button><p class="erreur" role="alert"></p>`;
   $('#sup').onclick = () => { if (confirm(`Supprimer « ${t.objet} » et ses photos pour toute la famille ?\n\nUne copie déjà faite sur kDrive y reste.`))
-    agir($('#sup'), $('.erreur'), async () => { await api('DELETE', 'tickets/' + id); location.replace('#/tickets'); }); };
+    agir($('#sup'), $('.erreur'), async () => { await api('DELETE', 'tickets/' + id); location.replace(nourriture ? '#/budget' : '#/tickets'); }); };
 }
 
 // ---------- Notifications
@@ -211,7 +277,10 @@ async function reglages(actuelle) {
     <details><summary>Où trouver le lien sur iPhone (iCloud)</summary><ol class="petit"><li>Ouvrez l'app Calendrier d'Apple.</li><li>Touchez « Calendriers », en bas.</li><li>Touchez le ⓘ à côté du calendrier de la famille.</li><li>Activez « Calendrier public ».</li><li>Touchez « Partager le lien », puis « Copier ».</li><li>Revenez ici et collez-le dans la case.</li></ol><p class="petit gris">Toute personne qui a ce lien peut lire le calendrier. Ne le collez qu'ici.</p></details>
     <details><summary>Où trouver le lien dans Google Agenda</summary><p class="gris petit">Sur un ordinateur : Paramètres, choisissez l'agenda à gauche, puis « Intégrer l'agenda ». Copiez l'adresse <b>secrète</b> au format iCal.</p></details>
     <button class="btn">Ajouter cet agenda</button><p class="erreur" role="alert"></p></form>
-    </div></details><details class="section" id="s-kdrive"><summary>Copie des tickets sur kDrive</summary><div><p id="sit" class="${r.erreur ? 'erreur' : 'gris'}">${esc(situation)}</p>
+    </div></details><details class="section" id="s-ia"><summary>Lecture des tickets par l'IA</summary><div><p id="iae">${moi.ia ? 'Activée : une nouvelle photo de ticket remplit les cases toute seule.' : 'Pas encore activée.'}</p>
+    <form id="fia"><label for="iac">Clé IA (Anthropic)</label><input id="iac" type="password" autocomplete="off" required placeholder="${moi.ia ? 'déjà enregistrée' : 'sk-ant-…'}"><p class="gris petit">La photo du ticket est envoyée à Anthropic pour être lue, et chaque lecture coûte quelques centimes sur votre compte. La clé reste sur votre site.</p>
+    <button class="btn">Enregistrer et tester</button><p class="erreur" role="alert"></p></form><button class="btn danger" type="button" id="iax" ${moi.ia ? '' : 'hidden'}>Retirer la clé</button></div></details>
+    <details class="section" id="s-kdrive"><summary>Copie des tickets sur kDrive</summary><div><p id="sit" class="${r.erreur ? 'erreur' : 'gris'}">${esc(situation)}</p>
     <form id="fk"><label for="ki">ID kDrive</label><input id="ki" inputmode="numeric" required value="${esc(r.kdrive_id)}"><p class="gris petit">Le nombre dans l'adresse de votre kDrive, après « /drive/ ».</p>
     <label for="ku">E-mail du compte Infomaniak</label><input id="ku" type="email" autocomplete="off" required value="${esc(r.kdrive_user)}">
     <label for="kp">Mot de passe d'application</label><input id="kp" type="password" autocomplete="new-password" ${r.kdrive_mdp_enregistre ? 'placeholder="déjà enregistré"' : 'required'}>
@@ -238,6 +307,9 @@ async function reglages(actuelle) {
     $app.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => { try { montrerAgendas(await api('DELETE', 'agendas/' + b.dataset.a)); } catch (e) { $('#fa .erreur').textContent = e.message; } }); };
   montrerAgendas(agendas);
   $('#fa').onsubmit = e => { e.preventDefault(); agir($('#fa .btn'), $('#fa .erreur'), async () => { montrerAgendas(await api('POST', 'agendas', { nom: $('#an').value, adresse: $('#aa').value })); $('#fa').reset(); }); };
+  const ia = x => { moi.ia = x.ia; $('#iae').textContent = x.ia ? 'Clé acceptée : une nouvelle photo de ticket remplit les cases toute seule.' : 'La clé est retirée.'; $('#iac').value = ''; $('#iac').placeholder = x.ia ? 'déjà enregistrée' : 'sk-ant-…'; $('#iax').hidden = !x.ia; };
+  $('#fia').onsubmit = e => { e.preventDefault(); agir($('#fia .btn'), $('#fia .erreur'), async () => ia(await api('PUT', 'ia', { cle: $('#iac').value }))); };
+  $('#iax').onclick = () => agir($('#iax'), $('#fia .erreur'), async () => ia(await api('DELETE', 'ia')));
   $('#sortir').onclick = async () => { await api('POST', 'sortir').catch(() => {}); moi = null; pushVu = false; entrer(); };
   $('#fk').onsubmit = e => { e.preventDefault(); agir($('#fk .btn'), $('#fk .erreur'), async () => {
     const x = await api('PUT', 'reglages', { kdrive_id: $('#ki').value, kdrive_user: $('#ku').value, kdrive_pass: $('#kp').value, kdrive_dossier: $('#kd').value });
@@ -419,10 +491,13 @@ async function vue() {
   $haut.hidden = $bas.hidden = false;
   if (!pushVu) { pushVu = true; rafraichirPush(); }
   const h = location.hash.slice(1) || '/'; let r;
-  const onglet = h === '/agenda' ? '#/agenda' : /^\/(tickets|ajouter|t\/)/.test(h) ? '#/tickets' : /^\/(repas|idees|plat\/)/.test(h) ? '#/repas' : h === '/reglages' ? '' : '#/';
+  const onglet = h === '/agenda' ? '#/agenda' : /^\/(tickets|budget|importer|ajouter|t\/)/.test(h) ? '#/tickets' : /^\/(repas|idees|plat\/)/.test(h) ? '#/repas' : h === '/reglages' ? '' : '#/';
   $bas.querySelectorAll('a').forEach(a => a.getAttribute('href') === onglet ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   try {
     if (h === '/ajouter') await formulaire(actuelle);
+    else if (h === '/ajouter/nourriture') await formulaire(actuelle, undefined, true);
+    else if (h === '/budget') await budget(actuelle);
+    else if (h === '/importer') await importer(actuelle);
     else if (h === '/reglages') await reglages(actuelle);
     else if ((r = /^\/t\/(\d+)\/modifier$/.exec(h))) await formulaire(actuelle, r[1]);
     else if ((r = /^\/t\/(\d+)$/.exec(h))) await detail(actuelle, r[1]);
@@ -438,4 +513,4 @@ async function vue() {
 addEventListener('hashchange', vue); vue();
 // Au retour sur l'application, on reprend ce que les autres ont changé
 let quitte = 0;
-document.addEventListener('visibilitychange', () => { if (document.hidden) quitte = Date.now(); else if (moi && Date.now() - quitte > 60000 && /^#?\/?(agenda|tickets|repas)?$/.test(location.hash)) vue(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) quitte = Date.now(); else if (moi && Date.now() - quitte > 60000 && /^#?\/?(agenda|tickets|budget|repas)?$/.test(location.hash)) vue(); });

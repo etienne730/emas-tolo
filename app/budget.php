@@ -1,0 +1,45 @@
+<?php
+// Budget nourriture : total par mois, et import de tickets depuis un fichier Excel ou CSV (lu sur le téléphone)
+declare(strict_types=1);
+function moisOk(mixed $m): string { return substr(dateOk(is_string($m) ? "$m-01" : null), 0, 7); }
+function budget(string $mois): array {
+  // Les douze derniers mois ; pour un mois plus ancien, les douze mois qui finissent par lui
+  $debut = fn($m) => date('Y-m', strtotime("$m-01 12:00 -11 months")); $a = date('Y-m'); if ($mois > $a || $mois < $debut($a)) $a = $mois;
+  $l = q("SELECT substr(date, 1, 7) AS mois, COUNT(*) AS nombre, COALESCE(SUM(montant), 0) AS total FROM tickets WHERE categorie = 'Nourriture' AND substr(date, 1, 7) BETWEEN ? AND ? GROUP BY 1 ORDER BY 1 DESC", [$debut($a), $a])->fetchAll();
+  return ['mois' => $mois, 'objectif' => param('budget_nourriture') === null ? null : (float)param('budget_nourriture'), 'historique' => $l,
+    'tickets' => q("SELECT id, objet, magasin, date, montant FROM tickets WHERE categorie = 'Nourriture' AND substr(date, 1, 7) = ? ORDER BY date DESC, id DESC", [$mois])->fetchAll()];
+}
+function importer(array $lignes, string $prenom): array {
+  if (!$lignes || count($lignes) > 3000) throw new Refus(400, 'Importez entre 1 et 3000 tickets à la fois');
+  $propres = [];
+  foreach (array_values($lignes) as $i => $x) {
+    $m = is_array($x) ? ($x['montant'] ?? null) : null;
+    if (!is_int($m) && !is_float($m) || $m < 0 || $m >= 1e7) throw new Refus(400, 'Montant incorrect, ticket ' . ($i + 1));
+    $propres[] = [dateOk($x['date'] ?? null), texte($x['magasin'] ?? '', 80), round((float)$m, 2), texte($x['objet'] ?? '', 120), in_array($x['categorie'] ?? '', CATEGORIES, true) ? $x['categorie'] : 'Autre'];
+  }
+  // Même date, même magasin, même prix : déjà là. Deux achats identiques dans le fichier restent deux achats.
+  $cle = fn($d, $m, $p) => "$d|" . mb_strtolower($m) . '|' . number_format((float)$p, 2, '.', '');
+  $ajoutes = transaction(function () use ($propres, $cle, $prenom) {
+    $vus = []; foreach (q('SELECT date, magasin, montant FROM tickets WHERE montant IS NOT NULL')->fetchAll() as $t) { $k = $cle($t['date'], $t['magasin'], $t['montant']); $vus[$k] = ($vus[$k] ?? 0) + 1; }
+    $n = 0;
+    foreach ($propres as [$d, $m, $p, $o, $c]) {
+      $k = $cle($d, $m, $p); if (($vus[$k] ?? 0) > 0) { $vus[$k]--; continue; }
+      if ($o === '') $o = $c === 'Nourriture' ? 'Courses' : ($m !== '' ? $m : 'Achat');
+      q('INSERT INTO tickets (objet,magasin,date,montant,garantie_mois,fin,categorie,note,auteur) VALUES (?,?,?,?,0,NULL,?,?,?)', [$o, $m, $d, $p, $c, '', $prenom]); $n++;
+    }
+    return $n;
+  });
+  if ($ajoutes) { regler('liste_a_copier', '1'); aCopier(); }
+  return ['ajoutes' => $ajoutes, 'deja' => count($propres) - $ajoutes];
+}
+function apiBudget(string $c, array $moi): mixed {
+  if ($c === 'GET budget') return budget(moisOk($_GET['mois'] ?? date('Y-m')));
+  if ($c === 'PUT budget') {
+    $v = corps()['objectif'] ?? null;
+    if ($v === null || $v === '') { q("DELETE FROM params WHERE cle = 'budget_nourriture'"); return (object)[]; }
+    $v = filter_var($v, FILTER_VALIDATE_FLOAT); if ($v === false || $v <= 0 || $v > 1e6) throw new Refus(400, 'Montant incorrect');
+    regler('budget_nourriture', (string)$v); return (object)[];
+  }
+  if ($c === 'POST tickets/importer') { $l = corps()['lignes'] ?? null; if (!is_array($l)) throw new Refus(400, 'Fichier illisible'); return importer($l, $moi['prenom']); }
+  return false;
+}

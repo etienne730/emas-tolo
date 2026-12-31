@@ -36,7 +36,7 @@ function transaction(callable $f): mixed {
   try { $r = $f(); $db->exec('COMMIT'); return $r; } catch (Throwable $e) { $db->exec('ROLLBACK'); throw $e; }
 }
 
-const CATEGORIES = ['Électroménager', 'Électronique', 'Maison', 'Vêtements', 'Outils et jardin', 'Voiture et vélo', 'Enfants', 'Santé', 'Autre'];
+const CATEGORIES = ['Nourriture', 'Électroménager', 'Électronique', 'Maison', 'Vêtements', 'Outils et jardin', 'Voiture et vélo', 'Enfants', 'Santé', 'Autre'];
 const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'application/pdf' => 'pdf'];
 const DUREE = 365 * 86400;
 function cheminFichier(array $f): string { global $data; return "$data/fichiers/{$f['id']}." . TYPES[$f['type']]; }
@@ -114,7 +114,7 @@ function api(): mixed {
     $jeton = bin2hex(random_bytes(32));
     q('INSERT INTO sessions VALUES (?, ?, ?)', [hash('sha256', $jeton), $prenom, time() + DUREE]);
     cookie($jeton, time() + DUREE); menage();
-    return ['prenom' => $prenom, 'categories' => CATEGORIES];
+    return ['prenom' => $prenom, 'categories' => CATEGORIES, 'ia' => (param('ia_cle') ?? '') !== ''];
   }
   // Appelé chaque jour par le planificateur d'Infomaniak, avec une clé secrète
   if (preg_match('/^GET rappel\/([a-f0-9]{32})$/D', $c, $r)) {
@@ -125,7 +125,7 @@ function api(): mixed {
   $moi = is_string($j) && $j !== '' ? q('SELECT * FROM sessions WHERE jeton = ? AND expire > ?', [hash('sha256', $j), time()])->fetch() : false;
   if (!$moi) throw new Refus(401, 'Connexion nécessaire');
 
-  if ($c === 'GET moi') return ['prenom' => $moi['prenom'], 'categories' => CATEGORIES];
+  if ($c === 'GET moi') return ['prenom' => $moi['prenom'], 'categories' => CATEGORIES, 'ia' => (param('ia_cle') ?? '') !== ''];
   if ($c === 'POST inviter') {
     $prenom = texte(corps()['prenom'] ?? '', 30); if ($prenom === '') throw new Refus(400, 'Choisissez un prénom');
     $code = ''; for ($i = 0; $i < 10; $i++) $code .= 'abcdefghjkmnpqrstuvwxyz23456789'[random_int(0, 30)];
@@ -184,7 +184,7 @@ function api(): mixed {
     q('DELETE FROM sessions WHERE jeton <> ?', [$moi['jeton']]); q('DELETE FROM invitations');
     return (object)[];
   }
-  foreach (['apiRepas', 'apiAgenda', 'apiPush', 'apiMaj'] as $f) if (($o = $f($c, $moi)) !== false) return $o;
+  foreach (['apiRepas', 'apiAgenda', 'apiPush', 'apiMaj', 'apiBudget', 'apiIa'] as $f) if (($o = $f($c, $moi)) !== false) return $o;
   throw new Refus(404, 'Page introuvable');
 }
 
@@ -192,7 +192,7 @@ $copieDemandee = false;
 function aCopier(bool $maintenant = true): void { global $copieDemandee; if ($maintenant || time() - (int)param('kdrive_essai') > 600) $copieDemandee = true; }
 try {
   foreach (['pdo_sqlite', 'curl', 'mbstring'] as $x) if (!extension_loaded($x)) throw new Refus(500, "Extension PHP manquante chez l'hébergeur : $x");
-  foreach (['kdrive', 'repas', 'agenda', 'push', 'cle', 'maj'] as $x) require __DIR__ . "/$x.php";
+  foreach (['kdrive', 'repas', 'agenda', 'push', 'cle', 'maj', 'budget', 'ia'] as $x) require __DIR__ . "/$x.php";
   $data = dossierDonnees();
   $db = new PDO("sqlite:$data/famille.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_TIMEOUT => 10]);
   $db->exec('PRAGMA foreign_keys = ON');
