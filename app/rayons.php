@@ -36,18 +36,19 @@ function photosALire(): array {
 }
 function nomsATrier(): array { return q('SELECT MIN(a.nom) AS nom, a.cle FROM articles a LEFT JOIN rayons r ON r.cle = a.cle WHERE r.cle IS NULL GROUP BY a.cle ORDER BY a.cle')->fetchAll(); }
 function rayons(string $mois): array {
-  [$du, $au] = periodeBudget($mois); $g = []; $art = []; $sans = ['mois' => 0.0, 'an' => 0.0];
+  [$du, $au] = periodeBudget($mois); $g = []; $art = []; $sans = ['mois' => 0.0, 'an' => 0.0]; $annee = [];
+  for ($m = $du; $m <= $au; $m = date('Y-m', strtotime("$m-01 12:00 +1 month"))) $annee[$m] = ['mois' => $m, 'total' => 0.0, 'sans' => 0.0, 'genres' => []];
   foreach (detailTickets($du, $au) as $t) {
-    $ici = $t['mois'] === $mois; $reste = $t['montant'];
+    $ici = $t['mois'] === $mois; $reste = $t['montant']; $l = &$annee[$t['mois']]; $l['total'] += $t['montant'];
     foreach ($t['articles'] as $a) {
       $r = $a['rayon'] ?? ''; $reste -= $a['montant']; $g[$r] ??= ['rayon' => $r, 'mois' => 0.0, 'an' => 0.0]; $art[$a['cle']] ??= ['cle' => $a['cle'], 'nom' => $a['nom'], 'rayon' => $r, 'mois' => 0.0, 'an' => 0.0, 'n' => 0];
-      $g[$r]['an'] += $a['montant']; $art[$a['cle']]['an'] += $a['montant']; $art[$a['cle']]['n']++; if ($ici) { $g[$r]['mois'] += $a['montant']; $art[$a['cle']]['mois'] += $a['montant']; }
+      $l['genres'][$r] = round(($l['genres'][$r] ?? 0) + $a['montant'], 2); $g[$r]['an'] += $a['montant']; $art[$a['cle']]['an'] += $a['montant']; $art[$a['cle']]['n']++; if ($ici) { $g[$r]['mois'] += $a['montant']; $art[$a['cle']]['mois'] += $a['montant']; }
     }
-    $sans['an'] += $reste; if ($ici) $sans['mois'] += $reste;
+    $l['sans'] += $reste; unset($l); $sans['an'] += $reste; if ($ici) $sans['mois'] += $reste;
   }
   $rond = fn($x) => ['mois' => round($x['mois'], 2), 'an' => round($x['an'], 2)] + $x; usort($art, fn($a, $b) => $b['an'] <=> $a['an']);
   $ordre = array_flip([...array_keys(RAYONS), '']); uksort($g, fn($a, $b) => $ordre[$a] <=> $ordre[$b]);
-  return ['mois' => $mois, 'noms' => RAYONS, 'genres' => array_map($rond, array_values($g)), 'sans' => $rond($sans), 'articles' => array_map($rond, $art), 'atrier' => count(nomsATrier()), 'photos' => count(photosALire())];
+  return ['mois' => $mois, 'noms' => RAYONS, 'genres' => array_map($rond, array_values($g)), 'sans' => $rond($sans), 'annee' => array_map(fn($l) => ['total' => round($l['total'], 2), 'sans' => round($l['sans'], 2), 'genres' => (object)$l['genres']] + $l, array_values($annee)), 'articles' => array_map($rond, $art), 'atrier' => count(nomsATrier()), 'photos' => count(photosALire())];
 }
 // Un pas à la fois : le téléphone rappelle jusqu'à ce qu'il ne reste rien
 function trierArticles(): void {
