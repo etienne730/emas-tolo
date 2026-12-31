@@ -184,7 +184,7 @@ function api(): mixed {
     q('DELETE FROM sessions WHERE jeton <> ?', [$moi['jeton']]); q('DELETE FROM invitations');
     return (object)[];
   }
-  foreach (['apiRepas', 'apiAgenda', 'apiPush', 'apiMaj', 'apiBudget', 'apiIa', 'apiMeteo'] as $f) if (($o = $f($c, $moi)) !== false) return $o;
+  foreach (['apiRepas', 'apiAgenda', 'apiPush', 'apiMaj', 'apiBudget', 'apiIa'] as $f) if (($o = $f($c, $moi)) !== false) return $o;
   throw new Refus(404, 'Page introuvable');
 }
 
@@ -192,7 +192,7 @@ $copieDemandee = false;
 function aCopier(bool $maintenant = true): void { global $copieDemandee; if ($maintenant || time() - (int)param('kdrive_essai') > 600) $copieDemandee = true; }
 try {
   foreach (['pdo_sqlite', 'curl', 'mbstring'] as $x) if (!extension_loaded($x)) throw new Refus(500, "Extension PHP manquante chez l'hébergeur : $x");
-  foreach (['kdrive', 'repas', 'agenda', 'push', 'cle', 'maj', 'budget', 'ia', 'meteo'] as $x) require __DIR__ . "/$x.php";
+  foreach (['kdrive', 'repas', 'agenda', 'push', 'cle', 'maj', 'budget', 'ia'] as $x) require __DIR__ . "/$x.php";
   $data = dossierDonnees();
   $db = new PDO("sqlite:$data/famille.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_TIMEOUT => 10]);
   $db->exec('PRAGMA foreign_keys = ON');

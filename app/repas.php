@@ -13,7 +13,7 @@ function plusJours(string $d, int $n): string { return date('Y-m-d', strtotime("
 function serviceOk(mixed $s): string { if ($s !== 'midi' && $s !== 'soir') throw new Refus(400, 'Repas incorrect'); return $s; }
 function semaine(string $du): array {
   $v = [$du, plusJours($du, 7)];
-  return ['personnes' => q('SELECT * FROM personnes ORDER BY id')->fetchAll(), 'plats' => q('SELECT * FROM plats WHERE date >= ? AND date < ?', $v)->fetchAll(),
+  return ['faim' => (int)param('faim_qui'), 'personnes' => q('SELECT * FROM personnes ORDER BY id')->fetchAll(), 'plats' => q('SELECT * FROM plats WHERE date >= ? AND date < ?', $v)->fetchAll(),
     'presences' => q('SELECT * FROM presences WHERE date >= ? AND date < ?', $v)->fetchAll()];
 }
 function aTableTexte(string $d, string $s): string {
@@ -56,6 +56,12 @@ function apiRepas(string $c, array $moi): mixed {
     $du = dateOk(corps()['du'] ?? null);
     q("INSERT OR IGNORE INTO presences (date, service, personne_id, etat) SELECT date(date, '+7 days'), service, personne_id, etat FROM presences WHERE date >= ? AND date < ?", [plusJours($du, -7), $du]);
     return semaine($du);
+  }
+  if ($c === 'GET faim') return ['id' => (int)param('faim_qui')];
+  if ($c === 'PUT faim') {   // qui a le bouton « J'ai faim ! » sur sa page d'accueil ; 0 = personne
+    $id = (int)texte(corps()['id'] ?? '', 15);
+    if ($id && !q('SELECT 1 FROM personnes WHERE id = ?', [$id])->fetchColumn()) throw new Refus(404, 'Cette personne n\'est plus dans la liste');
+    regler('faim_qui', (string)$id); return ['id' => $id];
   }
   if ($c === 'PUT personnes') {
     $l = corps()['personnes'] ?? null;

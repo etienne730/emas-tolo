@@ -75,19 +75,23 @@ function rappelDuJour(): array {
   $a = array_filter(q('SELECT * FROM abonnements')->fetchAll(), fn($a) => in_array('rappel', explode(',', $a['choix']), true));
   return ['message' => 'Rappel envoyé', 'telephones' => pousser($a, ['titre' => 'Êtes-vous là aujourd\'hui ?', 'corps' => implode("\n", $l), 'page' => '#/', 'sujet' => 'rappel'])];
 }
-// Le repas est prêt : prévient tous les autres téléphones, une fois par minute au plus
-function aTable(array $moi): array {
+// Appel immédiat à tous les autres téléphones, une fois par minute au plus
+function appeler(array $moi, string $sujet, string $titre, string $corps, string $dejaDit): array {
   $a = array_values(array_filter(q('SELECT * FROM abonnements WHERE jeton <> ?', [$moi['jeton']])->fetchAll(), fn($a) => in_array('table', explode(',', $a['choix']), true)));
   if (!$a) throw new Refus(409, 'Aucun autre téléphone n\'a activé les notifications. Chacun doit le faire dans Réglages');
-  $pris = q('INSERT INTO params VALUES (\'table_quand\', ?) ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur WHERE CAST(valeur AS INTEGER) <= ?', [(string)time(), time() - 60])->rowCount();
-  if (!$pris) throw new Refus(429, 'La famille vient d\'être appelée. Attendez une minute avant de recommencer');
-  $plat = q('SELECT plat FROM plats WHERE date = ? AND service = ?', [date('Y-m-d'), (int)date('G') < 16 ? 'midi' : 'soir'])->fetchColumn();
-  $n = pousser($a, ['titre' => 'À table !', 'corps' => ($plat ? "$plat, c'est prêt" : 'Le repas est prêt') . ". {$moi['prenom']} vous attend.", 'page' => '#/', 'sujet' => 'table'], true);
-  if (!$n) { regler('table_quand', '0'); throw new Refus(502, 'L\'appel n\'est pas parti. Réessayez'); }
+  $pris = q('INSERT INTO params VALUES (?, ?) ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur WHERE CAST(valeur AS INTEGER) <= ?', ["{$sujet}_quand", (string)time(), time() - 60])->rowCount();
+  if (!$pris) throw new Refus(429, $dejaDit);
+  $n = pousser($a, ['titre' => $titre, 'corps' => $corps, 'page' => '#/', 'sujet' => $sujet], true);
+  if (!$n) { regler("{$sujet}_quand", '0'); throw new Refus(502, 'L\'appel n\'est pas parti. Réessayez'); }
   return ['telephones' => $n];
+}
+function aTable(array $moi): array {
+  $plat = q('SELECT plat FROM plats WHERE date = ? AND service = ?', [date('Y-m-d'), (int)date('G') < 16 ? 'midi' : 'soir'])->fetchColumn();
+  return appeler($moi, 'table', 'À table !', ($plat ? "$plat, c'est prêt" : 'Le repas est prêt') . ". {$moi['prenom']} vous attend.", 'La famille vient d\'être appelée. Attendez une minute avant de recommencer');
 }
 function apiPush(string $c, array $moi): mixed {
   if ($c === 'POST table') return aTable($moi);
+  if ($c === 'POST faim') return appeler($moi, 'faim', "J'ai faim !", "{$moi['prenom']} a faim.", 'La famille est déjà prévenue. Attendez une minute avant de recommencer');
   if ($c === 'GET push') {
     if (!param('rappel_cle')) q('INSERT OR IGNORE INTO params VALUES (?, ?)', ['rappel_cle', bin2hex(random_bytes(16))]);
     $a = q('SELECT choix FROM abonnements WHERE jeton = ?', [$moi['jeton']])->fetchColumn();

@@ -3,7 +3,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let m = {}; try { m = e.data.json(); } catch { }
-  e.waitUntil(self.registration.showNotification(m.titre || "Ema's Tolo", { body: m.corps || '', tag: m.sujet, renotify: !!m.sujet, ...(m.sujet === 'table' ? { vibrate: [300, 150, 300, 150, 600] } : {}), icon: 'icone-192.png', data: { page: m.page || '#/' } }));
+  e.waitUntil(self.registration.showNotification(m.titre || "Ema's Tolo", { body: m.corps || '', tag: m.sujet, renotify: !!m.sujet, ...(['table', 'faim'].includes(m.sujet) ? { vibrate: [300, 150, 300, 150, 600] } : {}), icon: 'icone-192.png', data: { page: m.page || '#/' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

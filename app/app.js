@@ -204,7 +204,7 @@ async function montrerPush() {
   if (Notification.permission === 'denied') { z.innerHTML = '<p class="gris">Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages du téléphone.</p>'; return; }
   const p = await api('GET', 'push'), sw = await navigator.serviceWorker.getRegistration(), a = sw && await sw.pushManager.getSubscription(), actif = a && p.choix;
   if (!$('#push')) return;
-  const T = { table: 'À table ! Le repas est prêt', rappel: 'Rappel des repas du jour', plat: 'Un plat est choisi pour aujourd\'hui ou demain', presence: 'Quelqu\'un change sa présence du jour' };
+  const T = { table: '« À table ! » et « J\'ai faim ! »', rappel: 'Rappel des repas du jour', plat: 'Un plat est choisi pour aujourd\'hui ou demain', presence: 'Quelqu\'un change sa présence du jour' };
   z.innerHTML = (actif ? Object.entries(T).map(([k, t]) => `<div class="idee"><label><input type="checkbox" data-p="${k}" ${p.choix.includes(k) ? 'checked' : ''}><span>${t}</span></label></div>`).join('') + '<button class="btn clair" type="button" id="poff">Arrêter sur ce téléphone</button>'
     : '<p class="gris">Pour savoir ce qu\'on mange et ne pas oublier de dire si vous êtes là.</p><button class="btn" type="button" id="pon">Activer sur ce téléphone</button>') + `<p class="erreur" role="alert"></p>
     <details><summary>Heure du rappel des repas</summary><p class="petit gris">À régler une seule fois pour toute la famille, dans le planificateur de tâches d'Infomaniak. Appeler cette adresse chaque jour, par exemple à 9 h :</p><p class="petit adresse">${esc(new URL(p.rappel, location.href).href)}</p><p class="petit gris">${p.rappel_fait ? 'Dernier rappel : ' + jour(p.rappel_fait) : 'Aucun rappel envoyé pour le moment.'}</p></details>`;
@@ -265,20 +265,20 @@ async function montrerMaj() {
   if ($('#face')) $('#face').onclick = () => agir($('#face'), $('#facee'), async () => { await api('POST', 'maj', { cle: await faceSigner(id) }); fini(); });
 }
 async function reglages(actuelle) {
-  const [r, gens, agendas] = await Promise.all([api('GET', 'reglages'), api('GET', 'personnes'), api('GET', 'agendas')]); if (!actuelle()) return;
+  const [r, gens, agendas, faim] = await Promise.all([api('GET', 'reglages'), api('GET', 'personnes'), api('GET', 'agendas'), api('GET', 'faim')]); if (!actuelle()) return;
   const situation = !r.actif ? 'Pas encore relié : les photos sont seulement sur le site.' : r.erreur ? 'Dernière copie échouée : ' + r.erreur : r.en_attente ? `${r.en_attente} ticket(s) en attente de copie.` : 'Tout est copié sur kDrive.';
   $app.innerHTML = `<h1>Réglages</h1><p>Vous êtes connecté sous le nom de ${esc(moi.prenom)}.</p>
     <details class="section" id="s-notif" open><summary>Notifications</summary><div><div id="push"></div>
     </div></details><details class="section" id="s-tel"><summary>Connecter un téléphone</summary><div>${gens.length ? `<form id="fq"><label for="qp">Pour qui ?</label><select id="qp">${gens.map(g => `<option>${esc(g.nom)}</option>`).join('')}</select>
     <button class="btn">Afficher le QR code</button><p class="erreur" role="alert"></p></form><div id="qr" class="qr"></div>` : '<p class="gris">Enregistrez d\'abord les prénoms ci-dessous.</p>'}
     </div></details><details class="section" id="s-gens"><summary>Qui mange à la maison</summary><div>${formulaireGens(gens)}
+    </div></details><details class="section" id="s-faim"><summary>Bouton « J'ai faim ! »</summary><div>${gens.length ? `<label for="fq2">Pour qui ?</label><select id="fq2"><option value="0">Personne</option>${gens.map(g => `<option value="${g.id}" ${g.id === faim.id ? 'selected' : ''}>${esc(g.nom)}</option>`).join('')}</select><p class="petit" id="fdit" role="status"></p><p class="erreur" role="alert"></p><p class="gris petit">Le bouton apparaît seulement sur la page d'accueil de cette personne. Elle doit être connectée avec ce prénom.</p>` : '<p class="gris">Écrivez d\'abord les prénoms dans « Qui mange à la maison ».</p>'}
     </div></details><details class="section" id="s-agendas"><summary>Agendas</summary><div><div id="ags"></div><form id="fa"><label for="an">Nom de l'agenda</label><input id="an" maxlength="40" required placeholder="ex. Famille">
     <label for="aa">Lien de l'agenda</label><input id="aa" type="password" autocomplete="off" required>
     <details><summary>Où trouver le lien sur iPhone (iCloud)</summary><ol class="petit"><li>Ouvrez l'app Calendrier d'Apple.</li><li>Touchez « Calendriers », en bas.</li><li>Touchez le ⓘ à côté du calendrier de la famille.</li><li>Activez « Calendrier public ».</li><li>Touchez « Partager le lien », puis « Copier ».</li><li>Revenez ici et collez-le dans la case.</li></ol><p class="petit gris">Toute personne qui a ce lien peut lire le calendrier. Ne le collez qu'ici.</p></details>
     <details><summary>Où trouver le lien dans Google Agenda</summary><p class="gris petit">Sur un ordinateur : Paramètres, choisissez l'agenda à gauche, puis « Intégrer l'agenda ». Copiez l'adresse <b>secrète</b> au format iCal.</p></details>
     <button class="btn">Ajouter cet agenda</button><p class="erreur" role="alert"></p></form>
-    </div></details><details class="section" id="s-meteo"><summary>Météo de la page d'accueil</summary><div><form id="fme"><label for="npa">Code postal</label><input id="npa" inputmode="numeric" maxlength="4" required placeholder="ex. 1003"><button class="btn">Chercher</button><p class="erreur" role="alert"></p></form><div id="lieux" role="status"></div><p class="gris petit">Le même lieu pour toute la famille.</p></div></details>
-    <details class="section" id="s-ia"><summary>Lecture des tickets par l'IA</summary><div><p id="iae">${moi.ia ? 'Activée : une nouvelle photo de ticket remplit les cases toute seule.' : 'Pas encore activée.'}</p>
+    </div></details><details class="section" id="s-ia"><summary>Lecture des tickets par l'IA</summary><div><p id="iae">${moi.ia ? 'Activée : une nouvelle photo de ticket remplit les cases toute seule.' : 'Pas encore activée.'}</p>
     <form id="fia"><label for="iac">Clé IA (Anthropic)</label><input id="iac" type="password" autocomplete="off" required placeholder="${moi.ia ? 'déjà enregistrée' : 'sk-ant-…'}"><p class="gris petit">La photo du ticket est envoyée à Anthropic pour être lue, et chaque lecture coûte quelques centimes sur votre compte. La clé reste sur votre site.</p>
     <button class="btn">Enregistrer et tester</button><p class="erreur" role="alert"></p></form><button class="btn danger" type="button" id="iax" ${moi.ia ? '' : 'hidden'}>Retirer la clé</button></div></details>
     <details class="section" id="s-kdrive"><summary>Copie des tickets sur kDrive</summary><div><p id="sit" class="${r.erreur ? 'erreur' : 'gris'}">${esc(situation)}</p>
@@ -304,18 +304,13 @@ async function reglages(actuelle) {
     $('#qr').innerHTML = `<p><b>${esc(x.prenom)}</b> scanne ce code avec l'appareil photo.</p><a class="btn clair" id="wa" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener">Envoyer le lien par WhatsApp</a><p>Si l'application demande encore un mot de passe après l'ajout à l'écran d'accueil, saisir : <b class="code">${x.code.replace(/(.{5})/, '$1 ')}</b></p><p class="gris petit">Valable 24 heures. Ne le montrez qu'à la famille.</p>`;
     $('#qr').prepend(c); c.scrollIntoView({ block: 'center' }); }); };
   brancherGens(() => { if (!gens.length) return vue(); $('#fg .btn').textContent = 'Enregistré'; });
+  if ($('#fq2')) $('#fq2').onchange = async () => { const c = $('#fq2'), e = $('#s-faim .erreur'); c.disabled = true; e.textContent = $('#fdit').textContent = '';
+    try { const x = await api('PUT', 'faim', { id: c.value }); if ($('#fdit')) $('#fdit').textContent = x.id ? `Enregistré pour ${c.selectedOptions[0].textContent}.` : 'Le bouton est retiré.'; } catch (x) { e.textContent = x.message; } finally { c.disabled = false; } };
   const montrerAgendas = l => { $('#ags').innerHTML = l.map(a => `<div class="rang"><span>${esc(a.nom)}</span><button type="button" data-a="${a.id}">Retirer</button></div>`).join('') || '<p class="gris">Aucun agenda relié.</p>';
     $app.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => { try { montrerAgendas(await api('DELETE', 'agendas/' + b.dataset.a)); } catch (e) { $('#fa .erreur').textContent = e.message; } }); };
   montrerAgendas(agendas);
   $('#fa').onsubmit = e => { e.preventDefault(); agir($('#fa .btn'), $('#fa .erreur'), async () => { montrerAgendas(await api('POST', 'agendas', { nom: $('#an').value, adresse: $('#aa').value })); $('#fa').reset(); }); };
   const ia = x => { moi.ia = x.ia; $('#iae').textContent = x.ia ? 'Clé acceptée : une nouvelle photo de ticket remplit les cases toute seule.' : 'La clé est retirée.'; $('#iac').value = ''; $('#iac').placeholder = x.ia ? 'déjà enregistrée' : 'sk-ant-…'; $('#iax').hidden = !x.ia; };
-  $('#fme').onsubmit = e => { e.preventDefault(); $('#lieux').innerHTML = ''; agir($('#fme .btn'), $('#fme .erreur'), async () => {
-    const npa = $('#npa').value.trim(), l = await api('GET', 'lieux?npa=' + encodeURIComponent(npa)); if (!actuelle()) return;
-    const choisir = async id => { const x = await api('PUT', 'meteo', { npa, id }); if (actuelle()) $('#lieux').innerHTML = `<p><b>Météo réglée pour ${esc(x.lieu)}.</b></p>`; };
-    if (l.length === 1) return choisir(l[0].id);
-    $('#lieux').innerHTML = `<p>Quel lieu ?</p>${l.map(x => `<button class="btn clair" type="button" data-l="${x.id}">${esc(x.nom)}</button>`).join('')}`;
-    $app.querySelectorAll('[data-l]').forEach(b => b.onclick = () => agir(b, $('#fme .erreur'), () => choisir(+b.dataset.l))); }); };
-  if (location.hash === '#/reglages/meteo') { $('#s-notif').open = false; $('#s-meteo').open = true; }
   $('#fia').onsubmit = e => { e.preventDefault(); agir($('#fia .btn'), $('#fia .erreur'), async () => ia(await api('PUT', 'ia', { cle: $('#iac').value }))); };
   $('#iax').onclick = () => agir($('#iax'), $('#fia .erreur'), async () => ia(await api('DELETE', 'ia')));
   $('#sortir').onclick = async () => { await api('POST', 'sortir').catch(() => {}); (await import('./lot.js')).oublier(); moi = null; pushVu = false; entrer(); };
@@ -456,32 +451,22 @@ async function agenda(actuelle) {
 }
 
 // ---------- Accueil : l'essentiel du jour
-// Symboles de MétéoSuisse : [icône, texte officiel]
-const CIEL = { 1: ['☀️', 'ensoleillé'], 2: ['🌤️', 'assez ensoleillé, quelques passages nuageux'], 3: ['⛅', 'en partie ensoleillé, passages nuageux parfois denses'], 4: ['🌥️', 'nuageux'], 5: ['☁️', 'très nuageux'], 6: ['🌦️', 'éclaircies, averses isolées'], 7: ['🌨️', 'éclaircies, averses isolées de pluie et neige mêlées'], 8: ['🌨️', 'éclaircies, giboulées de neige'], 9: ['🌧️', 'nuageux, quelques averses'], 10: ['🌨️', 'nuageux, quelques averses de pluie et neige mêlées'], 11: ['🌨️', 'nuageux, quelques averses de neige'], 12: ['⛈️', 'éclaircies, faiblement orageux'], 13: ['⛈️', 'éclaircies, orageux'], 14: ['🌧️', 'très nuageux, faibles pluies'], 15: ['🌨️', 'très nuageux, faibles chutes de pluie et neige mêlées'], 16: ['🌨️', 'très nuageux, faibles chutes de neige'], 17: ['🌧️', 'très nuageux, pluies intermittentes'], 18: ['🌨️', 'très nuageux, chutes intermittentes de pluie et neige mêlées'], 19: ['🌨️', 'très nuageux, chutes de neige intermittentes'], 20: ['🌧️', 'très nuageux, pluie continue'], 21: ['🌨️', 'très nuageux, fréquentes chutes de pluie et neige mêlées'], 22: ['🌨️', 'très nuageux, fortes chutes de neige'], 23: ['⛈️', 'très nuageux, faiblement orageux'], 24: ['⛈️', 'très nuageux, orageux'], 25: ['⛈️', 'très nuageux, très orageux'], 26: ['🌤️', 'nuages élevés'], 27: ['☁️', 'stratus'], 28: ['🌫️', 'brouillard'], 29: ['🌦️', 'belles éclaircies, averses éparses'], 30: ['🌨️', 'belles éclaircies, giboulées de neige'], 31: ['🌨️', 'belles éclaircies, giboulées de pluie et de neige mêlées'], 32: ['🌦️', 'éclaircies, quelques averses'], 33: ['🌧️', 'rares éclaircies, fréquentes averses'], 34: ['🌨️', 'rares éclaircies, fréquentes averses de neige'], 35: ['☁️', 'couvert et sec'], 36: ['⛈️', 'partiellement ensoleillé, orageux'], 37: ['⛈️', 'partiellement ensoleillé, averses de neige orageuses'], 38: ['⛈️', 'nuageux, averses orageuses'], 39: ['⛈️', 'nuageux, averses de neige orageuses'], 40: ['⛈️', 'très nuageux, faiblement orageux'], 41: ['⛈️', 'nuageux, faiblement orageux'], 42: ['⛈️', 'très nuageux, averses de neige orageuses'] };
-async function meteo(actuelle) {
-  const m = await api('GET', 'meteo'), z = $('#meteo'); if (!actuelle() || !z) return;
-  if (!m.lieu) { z.innerHTML = '<p class="service"><a href="#/reglages/meteo">Choisir le lieu pour la météo</a></p>'; z.hidden = false; return; }
-  const d = auj(), l = m.jours.filter(j => j.date >= d).slice(0, 4), nom = j => j.date === d ? 'Aujourd\'hui' : new Date(j.date + 'T12:00:00').toLocaleDateString('fr-CH', { weekday: 'long' }), deg = n => Math.round(n) + '°';
-  if (!l.length) { z.innerHTML = '<p class="service gris">Météo indisponible pour le moment.</p>'; z.hidden = false; return; }
-  z.innerHTML = `<div class="ciel">${l.map((j, i) => `<button type="button" data-j="${i}"><span class="petit">${i ? nom(j).slice(0, 3) + '.' : nom(j)}</span><i aria-hidden="true">${(CIEL[j.symbole] || ['🌡️'])[0]}</i><b>${deg(j.max)}</b><span class="petit gris">${deg(j.min)}</span><span class="petit eau">${j.pluie >= .1 ? (j.pluie < 1 ? '< 1' : Math.round(j.pluie)) + ' mm' : 'sec'}</span></button>`).join('')}</div>
-    <p class="petit" id="temps" role="status"></p><p class="petit gris source">${esc(m.lieu)}, ${new Date(m.quand * 1000).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' })}. Source : MétéoSuisse</p>`;
-  const dire = i => { $('#temps').textContent = `${nom(l[i])} : ${(CIEL[l[i].symbole] || ['', 'prévision'])[1]}`; z.querySelectorAll('[data-j]').forEach((b, k) => b.setAttribute('aria-pressed', k === i)); };
-  z.querySelectorAll('[data-j]').forEach((b, i) => b.onclick = () => dire(i)); dire(0); z.hidden = false;
-}
-
 async function accueil(actuelle) {
   const d = auj(), s = await api('GET', 'repas?du=' + d); if (!actuelle()) return;
   if (!s.personnes.length) { $app.innerHTML = `<h1>Bienvenue ${esc(moi.prenom)}</h1><p>Pour commencer, qui mange à la maison ?</p>${formulaireGens([])}`; brancherGens(vue); return; }
-  const mienne = s.personnes.find(p => p.nom.toLowerCase() === moi.prenom.toLowerCase());
+  const simple = t => t.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();   // accents et majuscules ne comptent pas
+  const mienne = s.personnes.find(p => p.nom.toLowerCase() === moi.prenom.toLowerCase()) || s.personnes.find(p => simple(p.nom) === simple(moi.prenom));
   const reponse = (v, id) => s.presences.find(p => p.date === d && p.service === v && p.personne_id === id)?.etat || '';
   const table = v => { const l = e => s.personnes.filter(p => reponse(v, p.id) === e).map(p => esc(p.nom)), o = l('oui'), t = l('peutetre'), n = l('non');
     return [o.length ? `${o.length} à table : ${o.join(', ')}` : 'Personne d\'inscrit', t.length && `Peut-être : ${t.join(', ')}`, n.length && `Non présent : ${n.join(', ')}`].filter(Boolean).join('<br>'); };
-  $app.innerHTML = `<h1>Bonjour ${esc(moi.prenom)}</h1><p class="gris date">${jourLong(d)}</p><section class="jour" id="meteo" aria-label="Météo"><p class="service gris">Météo…</p></section><button class="btn table" type="button" id="table">À table !</button><p class="petit gris" id="appel" role="status">Prévient tous les téléphones que le repas est prêt.</p><p class="erreur" role="alert"></p>
+  $app.innerHTML = `<h1>Bonjour ${esc(moi.prenom)}</h1><p class="gris date">${jourLong(d)}</p>${mienne && mienne.id === s.faim ? `<button class="btn faim" type="button" id="faim" aria-label="J'ai faim !"><span>J'ai faim</span><b>!</b></button><p class="petit gris" id="faimdit" role="status">Prévient tous les autres téléphones que vous avez faim.</p>` : ''}<button class="btn table" type="button" id="table">À table !</button><p class="petit gris" id="appel" role="status">Prévient tous les téléphones que le repas est prêt.</p><p class="erreur" role="alert"></p>
     <section class="jour"><h2>À table aujourd'hui</h2>${['midi', 'soir'].map(v => { const p = s.plats.find(x => x.date === d && x.service === v)?.plat;
       return `<div class="service"><a href="#/plat/${d}/${v}"><b>${v === 'midi' ? 'Midi' : 'Soir'}</b><span class="${p ? '' : 'vide'}">${p ? esc(p) : 'Choisir un plat'}</span></a>
       <p class="petit gris" data-t="${v}">${table(v)}</p>${mienne ? `<div class="gens reponse">${Object.entries(ETATS).map(([k, [i, t]]) => `<button type="button" data-v="${v}" data-r="${k}" data-etat="${reponse(v, mienne.id) === k ? k : ''}" aria-pressed="${reponse(v, mienne.id) === k}"><i aria-hidden="true">${i}</i>${t}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</section>
     <section class="jour"><h2>Prochains rendez-vous</h2><div id="rdv"><p class="service gris">Lecture des agendas…</p></div></section>
     <a class="btn" href="#/repas">Planning des repas</a><a class="btn clair" href="#/ajouter">Ajouter un ticket</a>`;
+  if ($('#faim')) $('#faim').onclick = () => agir($('#faim'), $('.erreur'), async () => {
+    const x = await api('POST', 'faim'); if ($('#faimdit')) $('#faimdit').textContent = `C'est dit : ${x.telephones} téléphone${x.telephones > 1 ? 's' : ''} prévenu${x.telephones > 1 ? 's' : ''}.`; });
   $('#table').onclick = () => agir($('#table'), $('.erreur'), async () => {
     const x = await api('POST', 'table'); if ($('#appel')) $('#appel').textContent = `C'est parti : ${x.telephones} téléphone${x.telephones > 1 ? 's' : ''} prévenu${x.telephones > 1 ? 's' : ''}.`; });
   $app.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => {
@@ -493,7 +478,6 @@ async function accueil(actuelle) {
       if (actuelle()) { freres.forEach(x => { x.dataset.etat = x.dataset.r === etat ? etat : ''; x.setAttribute('aria-pressed', x.dataset.r === etat); }); $(`[data-t=${service}]`).innerHTML = table(service); }
     } catch (e) { if (actuelle()) $('.erreur').textContent = e.message; } finally { freres.forEach(x => x.disabled = false); }
   });
-  meteo(actuelle).catch(() => { if (actuelle()) $('#meteo').hidden = true; });
   // Les agendas peuvent être lents : le reste de la page n'attend pas
   evenements().then(x => { if (!actuelle()) return;
     const h = new Date().toTimeString().slice(0, 5), l = x.evenements.filter(e => !(e.jourFin === d && e.heureFin && e.heureFin <= h)).slice(0, 4); let dernier = '';
@@ -513,7 +497,7 @@ async function vue() {
   $haut.hidden = $bas.hidden = false;
   if (!pushVu) { pushVu = true; rafraichirPush(); }
   const h = location.hash.slice(1) || '/'; let r;
-  const onglet = h === '/agenda' ? '#/agenda' : /^\/(tickets|budget|groupe|importer|ajouter|t\/)/.test(h) ? '#/tickets' : /^\/(repas|idees|plat\/)/.test(h) ? '#/repas' : h.startsWith('/reglages') ? '' : '#/';
+  const onglet = h === '/agenda' ? '#/agenda' : /^\/(tickets|budget|groupe|importer|ajouter|t\/)/.test(h) ? '#/tickets' : /^\/(repas|idees|plat\/)/.test(h) ? '#/repas' : h === '/reglages' ? '' : '#/';
   $bas.querySelectorAll('a').forEach(a => a.getAttribute('href') === onglet ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   try {
     if (h === '/ajouter') await formulaire(actuelle);
@@ -521,7 +505,7 @@ async function vue() {
     else if (h === '/budget') await budget(actuelle);
     else if (h === '/groupe') await (await import('./lot.js')).page(actuelle);
     else if (h === '/importer') await importer(actuelle);
-    else if (h === '/reglages' || h === '/reglages/meteo') await reglages(actuelle);
+    else if (h === '/reglages') await reglages(actuelle);
     else if ((r = /^\/t\/(\d+)\/modifier$/.exec(h))) await formulaire(actuelle, r[1]);
     else if ((r = /^\/t\/(\d+)$/.exec(h))) await detail(actuelle, r[1]);
     else if (h === '/tickets') await tickets(actuelle);

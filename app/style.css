@@ -58,6 +58,7 @@ details{margin-top:14px}summary{min-height:44px;display:flex;align-items:center;
 ol{padding-left:22px;margin:4px 0}ol li{margin:4px 0}
 
 .btn.table{min-height:76px;font-size:26px;font-weight:800;margin-bottom:6px}
+.btn.faim{min-height:104px;background:#ffc93c;color:#3a2600;font-size:32px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:6px}.btn.faim b{font-size:84px;line-height:1;font-weight:900;transform:rotate(8deg)}
 .nouveautes{white-space:pre-line}
 [data-etat=oui]{--f:var(--ciel);--b:var(--v);--c:var(--nuit)}[data-etat=non]{--f:#f9c9c5;--b:#a61b1b;--c:#6d0f0f}[data-etat=peutetre]{--f:#bfe8c6;--b:#23713a;--c:#0f4720}
 .gens [data-etat=oui],.gens [data-etat=non],.gens [data-etat=peutetre],.legende b{background:var(--f);border:1px solid var(--b);color:var(--c);font-weight:650}.gens i{font-style:normal}
@@ -81,5 +82,3 @@ tbody button{font:inherit;color:var(--v);background:none;border:0;padding:0;min-
 .liste.simple a{grid-template-columns:1fr auto}
 .tk{background:#fff;border-radius:14px;overflow:hidden}.tk:not(:empty){border:1px solid var(--bord)}.tk details{margin:0}.tk details+details{border-top:1px solid var(--bord)}.tk summary{display:grid;grid-template-columns:1fr auto;gap:12px;padding:10px 14px;color:inherit;list-style:none}.tk summary::-webkit-details-marker{display:none}.tk summary b,.tk summary span span{display:block;overflow-wrap:anywhere}.tk details[open]>summary{background:var(--v2)}.fiche{padding:0 14px 10px}
 #etat{margin-top:14px}
-#meteo{margin-top:12px}#meteo a{color:var(--v);display:flex;align-items:center;min-height:44px}#meteo p{margin:0;padding:0 14px 10px}#meteo p.service{padding:10px 14px}#temps::first-letter{text-transform:uppercase}#meteo .source{font-size:13px}
-.ciel{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;padding:6px 6px 8px;gap:4px}.ciel button{font:inherit;color:inherit;background:none;border:0;border-radius:11px;padding:8px 2px;display:grid;justify-items:center;gap:1px;cursor:pointer;min-width:0}.ciel [aria-pressed=true]{background:var(--v2)}.ciel i{font-style:normal;font-size:32px;line-height:1.25}.ciel b{font-size:20px}.ciel .petit{font-size:14px}.ciel .petit:first-child{font-weight:650}.ciel .petit:first-child::first-letter{text-transform:uppercase}.ciel .eau{color:var(--v)}
