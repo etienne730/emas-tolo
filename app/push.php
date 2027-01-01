@@ -74,9 +74,9 @@ function rappelDuJour(): array {
   $a = array_filter(q('SELECT * FROM abonnements')->fetchAll(), fn($a) => in_array('rappel', explode(',', $a['choix']), true));
   return ['message' => 'Rappel envoyé', 'telephones' => pousser($a, ['titre' => 'Êtes-vous là aujourd\'hui ?', 'corps' => implode("\n", $l), 'page' => '#/', 'sujet' => 'rappel'])];
 }
-// Appel immédiat à tous les autres téléphones, une fois par minute au plus
-function appeler(array $moi, string $sujet, string $titre, string $corps, string $dejaDit): array {
-  $a = array_values(array_filter(q('SELECT * FROM abonnements WHERE jeton <> ?', [$moi['jeton']])->fetchAll(), fn($a) => in_array('table', explode(',', $a['choix']), true)));
+// Appel immédiat aux autres téléphones (tous, ou seulement $vers), une fois par minute au plus
+function appeler(array $moi, string $sujet, string $titre, string $corps, string $dejaDit, ?array $vers = null): array {
+  $a = $vers ?? array_values(array_filter(q('SELECT * FROM abonnements WHERE jeton <> ?', [$moi['jeton']])->fetchAll(), fn($a) => in_array('table', explode(',', $a['choix']), true)));
   if (!$a) throw new Refus(409, 'Aucun autre téléphone n\'a activé les notifications. Chacun doit le faire dans Réglages');
   $pris = q('INSERT INTO params VALUES (?, ?) ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur WHERE CAST(valeur AS INTEGER) <= ?', ["{$sujet}_quand", (string)time(), time() - 60])->rowCount();
   if (!$pris) throw new Refus(429, $dejaDit);
@@ -84,12 +84,20 @@ function appeler(array $moi, string $sujet, string $titre, string $corps, string
   if (!$n) { regler("{$sujet}_quand", '0'); throw new Refus(502, 'L\'appel n\'est pas parti. Réessayez'); }
   return ['telephones' => $n];
 }
-function aTable(array $moi): array {
-  $plat = q('SELECT plat FROM plats WHERE date = ? AND service = ?', [date('Y-m-d'), (int)date('G') < 16 ? 'midi' : 'soir'])->fetchColumn();
-  return appeler($moi, 'table', 'À table !', ($plat ? "$plat, c'est prêt" : 'Le repas est prêt') . ". {$moi['prenom']} vous attend.", 'La famille vient d\'être appelée. Attendez une minute avant de recommencer');
+// Le repas du moment : midi jusqu'à 16 h, puis le soir. Seuls les présents sont appelés, sauf si on demande tout le monde.
+function aTable(array $moi, bool $tous): array {
+  $s = (int)date('G') < 16 ? 'midi' : 'soir'; $vers = null; $sans = [];
+  if (!$tous) {
+    $gens = array_values(array_filter(q("SELECT p.id, p.nom FROM presences x JOIN personnes p ON p.id = x.personne_id WHERE x.date = ? AND x.service = ? AND x.etat = 'oui' ORDER BY p.id", [date('Y-m-d'), $s])->fetchAll(), fn($p) => nomSimple($p['nom']) !== nomSimple($moi['prenom'])));
+    if (!$gens) return ['telephones' => 0, 'personne' => true];
+    [$tel, $sans] = telephonesDe($gens); $vers = array_values(array_filter($tel, fn($a) => $a['jeton'] !== $moi['jeton']));
+    if (!$vers) throw new Refus(409, 'Notifications pas activées pour : ' . implode(', ', $sans) . '. Chacun doit le faire dans Réglages');
+  }
+  $plat = q('SELECT plat FROM plats WHERE date = ? AND service = ?', [date('Y-m-d'), $s])->fetchColumn();
+  return appeler($moi, 'table', 'À table !', ($plat ? "$plat, c'est prêt" : 'Le repas est prêt') . ". {$moi['prenom']} vous attend.", 'La famille vient d\'être appelée. Attendez une minute avant de recommencer', $vers) + ['sans' => $sans];
 }
 function apiPush(string $c, array $moi): mixed {
-  if ($c === 'POST table') return aTable($moi);
+  if ($c === 'POST table') return aTable($moi, !empty(corps()['tous']));
   if ($c === 'POST faim') return appeler($moi, 'faim', "J'ai faim !", "{$moi['prenom']} a faim.", 'La famille est déjà prévenue. Attendez une minute avant de recommencer');
   if ($c === 'GET push') {
     if (!param('rappel_cle')) q('INSERT OR IGNORE INTO params VALUES (?, ?)', ['rappel_cle', bin2hex(random_bytes(16))]);

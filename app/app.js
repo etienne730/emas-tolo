@@ -461,7 +461,9 @@ async function accueil(actuelle) {
   const reponse = (v, id) => s.presences.find(p => p.date === d && p.service === v && p.personne_id === id)?.etat || '';
   const table = v => { const l = e => s.personnes.filter(p => reponse(v, p.id) === e).map(p => esc(p.nom)), o = l('oui'), t = l('peutetre'), n = l('non');
     return [o.length ? `${o.length} à table : ${o.join(', ')}` : 'Personne d\'inscrit', t.length && `Peut-être : ${t.join(', ')}`, n.length && `Non présent : ${n.join(', ')}`].filter(Boolean).join('<br>'); };
-  $app.innerHTML = `<h1>Bonjour ${esc(moi.prenom)}</h1><p class="gris date">${jourLong(d)}</p><div id="paniers"></div>${mienne && mienne.id === s.faim ? `<button class="btn faim" type="button" id="faim" aria-label="J'ai faim !"><span>J'ai faim</span><b>!</b></button><p class="petit gris" id="faimdit" role="status">Prévient tous les autres téléphones que vous avez faim.</p>` : ''}<button class="btn table" type="button" id="table">À table !</button><p class="petit gris" id="appel" role="status">Prévient tous les téléphones que le repas est prêt.</p><p class="erreur" id="eac" role="alert"></p>
+  const quiAppeler = () => { const v = new Date().getHours() < 16 ? 'midi' : 'soir', l = s.personnes.filter(p => p !== mienne && reponse(v, p.id) === 'oui').map(p => esc(p.nom)), q = v === 'midi' ? 'ce midi' : 'ce soir';
+    return l.length ? `Prévient seulement les présents ${q} : ${l.join(', ')}.` : `Personne d'autre n'est inscrit ${q}.`; };
+  $app.innerHTML = `<h1>Bonjour ${esc(moi.prenom)}</h1><p class="gris date">${jourLong(d)}</p><div id="paniers"></div>${mienne && mienne.id === s.faim ? `<button class="btn faim" type="button" id="faim" aria-label="J'ai faim !"><span>J'ai faim</span><b>!</b></button><p class="petit gris" id="faimdit" role="status">Prévient tous les autres téléphones que vous avez faim.</p>` : ''}<button class="btn table" type="button" id="table">À table !</button><p class="petit gris" id="appel" role="status">${quiAppeler()}</p><p class="erreur" id="eac" role="alert"></p>
     <section class="jour"><h2>À table aujourd'hui</h2>${['midi', 'soir'].map(v => { const p = s.plats.find(x => x.date === d && x.service === v)?.plat;
       return `<div class="service"><a href="#/plat/${d}/${v}"><b>${v === 'midi' ? 'Midi' : 'Soir'}</b><span class="${p ? '' : 'vide'}">${p ? esc(p) : 'Choisir un plat'}</span></a>${p ? `<a class="lien" href="#/recette/${encodeURIComponent(p)}/${d}/${v}">Voir la recette</a>` : ''}
       <p class="petit gris" data-t="${v}">${table(v)}</p>${mienne ? `<div class="gens reponse">${Object.entries(ETATS).map(([k, [i, t]]) => `<button type="button" data-v="${v}" data-r="${k}" data-etat="${reponse(v, mienne.id) === k ? k : ''}" aria-pressed="${reponse(v, mienne.id) === k}"><i aria-hidden="true">${i}</i>${t}</button>`).join('')}</div>` : ''}</div>`; }).join('')}</section>
@@ -471,7 +473,9 @@ async function accueil(actuelle) {
   if ($('#faim')) $('#faim').onclick = () => agir($('#faim'), $('#eac'), async () => {
     const x = await api('POST', 'faim'); if ($('#faimdit')) $('#faimdit').textContent = `C'est dit : ${x.telephones} téléphone${x.telephones > 1 ? 's' : ''} prévenu${x.telephones > 1 ? 's' : ''}.`; });
   $('#table').onclick = () => agir($('#table'), $('#eac'), async () => {
-    const x = await api('POST', 'table'); if ($('#appel')) $('#appel').textContent = `C'est parti : ${x.telephones} téléphone${x.telephones > 1 ? 's' : ''} prévenu${x.telephones > 1 ? 's' : ''}.`; });
+    let x = await api('POST', 'table', {});
+    if (x.personne) { if (!confirm('Personne d\'autre n\'est inscrit à ce repas. Appeler tout le monde ?')) return; x = await api('POST', 'table', { tous: true }); }
+    if ($('#appel')) $('#appel').textContent = `C'est parti : ${x.telephones} téléphone${x.telephones > 1 ? 's' : ''} prévenu${x.telephones > 1 ? 's' : ''}.${x.sans.length ? ` Sans notification : ${x.sans.join(', ')}.` : ''}`; });
   $app.querySelectorAll('[data-v]').forEach(b => b.onclick = async () => {
     const service = b.dataset.v, etat = b.dataset.etat ? '' : b.dataset.r, freres = [...$app.querySelectorAll(`[data-v=${service}]`)]; freres.forEach(x => x.disabled = true); $('#eac').textContent = '';
     try {
